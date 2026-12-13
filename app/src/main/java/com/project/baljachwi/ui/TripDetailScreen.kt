@@ -196,17 +196,17 @@ fun TripDetailScreen(tripId: String, onBack: () -> Unit, onEdit: () -> Unit) {
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
-            title = { Text("기록 삭제") },
-            text = { Text("이 기록의 경로와 마커가 모두 삭제돼요. 되돌릴 수 없어요.") },
+            title = { Text("휴지통으로 이동") },
+            text = { Text("이 기록은 휴지통에서 30일 동안 보관된 뒤 영구 삭제돼요. 설정 탭의 휴지통에서 복원할 수 있어요.") },
             confirmButton = {
-                // 기록 삭제 확인 버튼 (삭제가 끝난 뒤에 화면을 닫도록 순서를 바꿈)
+                // 휴지통으로 옮긴 뒤에 화면을 닫음
                 TextButton(onClick = {
                     confirmDelete = false
                     scope.launch {
-                        trip?.let { TripActions.deleteTrip(context, it) }
+                        TripActions.trashTrip(context, tripId)
                         onBack()
                     }
-                }) { Text("삭제") }
+                }) { Text("이동") }
             },
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("취소") } })
     }
