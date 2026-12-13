@@ -30,15 +30,41 @@
 | 탭 | 기능 |
 | --- | --- |
 | 📍 **기록** | 가장 최근 기록의 경로·마커 지도, 내 위치 표시, 활동 유형 선택 후 기록 시작·일시정지·재개·종료, 기록 중 점 개수와 마지막 위치 기록 시각, 배터리 최적화 안내 카드 |
-| 🗂️ **목록** | 기록 목록(이름, 활동 유형, 날짜, 소요 시간, 거리), 기록 상세 화면 |
-| ⚙️ **설정** | 기본 활동 유형, 기록 간격, 위치 정확도 기준, 거리 단위(km / mi), 계정·동기화·로그아웃 |
+| 🗂️ **목록** | 기록 이름 검색, 목록·달력 보기, 정렬(최신순·오래된순·거리순·시간순), 활동 유형·기간(최근 7일 / 이번 달 / 올해) 필터, 개수·총 거리 합계, GPX·KML·CSV 가져오기 |
+| 📊 **요약** | 월간·연간 기록 횟수, 총 거리·시간·이동 시간, 평균 속도, 회당 거리, 일별·월별 거리 막대 그래프, 활동 유형별 표, 가장 멀리 간 기록·가장 오래 걸린 기록 |
+| ⚙️ **설정** | 기본 활동 유형, 기록 간격, 위치 정확도 기준, 거리 단위(km / mi), 휴지통, 계정·동기화·로그아웃 |
 
 ### 기록 상세
 
 - 경로 지도와 거리·시간·이동 시간·평균 속도 요약
-- 이름 변경, 활동 유형 변경, 공유 링크 관리, 기록 삭제 (기록 중인 기록은 삭제 불가)
+- 이름 변경, 활동 유형 변경, 공유 링크 관리
+- 내보내기: GPX(운동·지도 앱), KML(구글 어스), CSV(엑셀·구글 시트) 파일로 원하는 위치에 저장
+- 기록 편집, 다른 기록과 합치기, 휴지통으로 이동 (기록 중인 기록은 불가)
 - `마커 찍기` 버튼 후 지도 탭, 또는 지도를 길게 눌러 마커 추가
 - 마커를 눌러 제목·메모 수정, 삭제
+
+### 기록 편집·합치기
+
+| 기능 | 내용 |
+| --- | --- |
+| 앞뒤 자르기 | 슬라이더로 고른 구간만 남김 |
+| 구간 삭제 | 고른 구간을 지우고, 앞뒤는 선으로 잇지 않도록 구간을 나눔 |
+| 튄 점 자동 정리 | 초속 70m보다 빠르게 튄 점, 80m 넘게 튀었다가 제자리로 돌아온 점을 찾아 지도에 빨간 점으로 미리 보여 준 뒤 지움 |
+| 다른 기록과 합치기 | 고른 기록의 경로와 마커를 이 기록에 복사해 별도 구간으로 붙이고, 고른 기록은 휴지통으로 이동 |
+
+- 편집 결과는 남는 점·지워지는 점 개수를 확인한 뒤 적용하며, 서버의 점도 지우고 다시 올립니다.
+- 시작·종료 시각은 남은 점 기준으로 다시 맞춥니다.
+
+### 가져오기
+
+- GPX(트랙·웨이포인트), KML(구글 어스의 `gx:Track` 포함), CSV(`latitude`/`lat`, `longitude`/`lon`/`lng` 열 필요) 파일을 새 기록으로 가져옵니다.
+- 시간이 없는 점은 5초 간격으로 채우고, 파일의 활동 유형 이름(run, bike, walk, car 등)을 앱의 활동 유형으로 맞춥니다.
+
+### 휴지통
+
+- 휴지통의 기록은 남은 일수와 함께 표시되고, 복원·영구 삭제·비우기를 할 수 있습니다.
+- 30일이 지난 기록은 동기화할 때 영구 삭제됩니다.
+- 휴지통 상태는 웹과 동기화됩니다 (웹에서 휴지통으로 보낸 기록은 앱 목록에서도 빠짐).
 
 ### 위치 기록
 
@@ -65,6 +91,7 @@
 - 웹에서 바꾼 이름·활동 유형·마커와 웹에서 지운 기록을 기기에 반영 (아직 올리지 않은 기기 변경은 덮어쓰지 않음)
 - 로그아웃 전 미동기화 항목 수 확인, 기록 중에는 로그아웃 불가
 - 공유 링크를 만들 때 집·직장 위치 노출 주의 안내
+- 끝난 기록의 거리·이동 시간은 기기에서 한 번 계산해 저장하고, 목록·요약에서 재사용
 - 시스템 설정에 따른 라이트·다크 테마
 
 ## 기술 스택
@@ -88,7 +115,7 @@
 ```
 Baljachwi-app/
 ├── app/
-│   ├── schemas/                          # Room 스키마 (버전 1~4)
+│   ├── schemas/                          # Room 스키마
 │   └── src/main/
 │       ├── java/com/project/baljachwi/
 │       │   ├── BaljachwiApp.kt           # 설정 로드, 카카오 SDK 초기화, 동기화 예약
@@ -104,6 +131,13 @@ Baljachwi-app/
 │       │   │   ├── AppSettings.kt        # 기기 설정
 │       │   │   ├── TripActions.kt        # 마커·기록 수정·삭제 후 동기화 요청
 │       │   │   ├── TripStats.kt          # 거리·시간·속도 계산
+│       │   │   ├── StatsBackfill.kt      # 끝난 기록의 통계 계산·저장
+│       │   │   ├── Summary.kt            # 월간·연간 요약 계산
+│       │   │   ├── Geo.kt                # 두 지점 사이 거리
+│       │   │   ├── TrackCleaner.kt       # 튄 점 찾기
+│       │   │   ├── TripEditor.kt         # 자르기·구간 삭제·합치기
+│       │   │   ├── TripExporter.kt       # GPX·KML·CSV 만들기
+│       │   │   ├── TripImporter.kt       # GPX·KML·CSV 읽기
 │       │   │   └── remote/
 │       │   │       ├── Supabase.kt       # Supabase 클라이언트
 │       │   │       ├── Dtos.kt           # 서버 DTO 변환
@@ -119,8 +153,12 @@ Baljachwi-app/
 │       │       ├── LoginScreen.kt        # 로그인 화면
 │       │       ├── MainScreen.kt         # 기록 탭
 │       │       ├── TrackingScreen.kt     # 권한 요청, 기록 시작·일시정지·종료
-│       │       ├── TripListScreen.kt     # 목록 탭
+│       │       ├── TripListScreen.kt     # 목록 탭 (검색·필터·달력·가져오기)
+│       │       ├── MonthCalendar.kt      # 달력 보기
 │       │       ├── TripDetailScreen.kt   # 기록 상세
+│       │       ├── TripEditScreen.kt     # 기록 편집 (자르기·구간 삭제·튄 점 정리)
+│       │       ├── SummaryScreen.kt      # 요약 탭
+│       │       ├── TrashScreen.kt        # 휴지통
 │       │       ├── TripMap.kt            # 카카오 지도 (경로·마커·내 위치)
 │       │       ├── TripMapWithMarkers.kt # 마커 찍기·수정 UI
 │       │       ├── SettingsScreen.kt     # 설정 탭
@@ -129,9 +167,9 @@ Baljachwi-app/
 │       │       ├── BatteryOptimizationCard.kt # 배터리 최적화 안내
 │       │       ├── MyLocation.kt         # 현재 위치 받기
 │       │       ├── StatsRow.kt           # 거리·시간·속도 표시
-│       │       ├── *Dialog.kt            # 이름·유형·마커 대화상자
+│       │       ├── *Dialog.kt            # 이름·유형·마커·합치기·내보내기 대화상자
 │       │       └── theme/                # 앱 테마
-│       ├── res/                          # 아이콘, 마커·알림 아이콘
+│       ├── res/                          # 앱·마커·알림 아이콘, 편집 미리보기 점
 │       └── AndroidManifest.xml
 └── gradle/libs.versions.toml             # 의존성 버전
 ```
@@ -189,7 +227,7 @@ WEB_BASE_URL=https://your-baljachwi-web.vercel.app
 
 | 테이블 | 용도 | 주요 컬럼 |
 | --- | --- | --- |
-| `trips` | 이동 기록(트립) | `id`, `name`, `started_at`, `ended_at`, `activity_type`, `share_token` |
+| `trips` | 이동 기록(트립) | `id`, `name`, `started_at`, `ended_at`, `activity_type`, `share_token`, `deleted_at`(`0`이면 정상, 값이 있으면 휴지통) |
 | `track_points` | 경로 위치 점 | `trip_id`, `latitude`, `longitude`, `accuracy`, `recorded_at`, `segment` |
 | `place_markers` | 장소 마커 | `id`, `trip_id`, `latitude`, `longitude`, `title`, `memo`, `photo_path`, `created_at` |
 
@@ -199,14 +237,14 @@ WEB_BASE_URL=https://your-baljachwi-web.vercel.app
 
 > 스키마 SQL은 저장소에 포함되어 있지 않습니다. 위 표는 코드에서 사용하는 컬럼과 함수 기준입니다. 시각 값은 모두 밀리초 타임스탬프입니다.
 
-### 로컬 (Room, `baljachwi.db`, 버전 4)
+### 로컬 (Room, `baljachwi.db`, 버전 6)
 
 | 테이블 | 용도 |
 | --- | --- |
-| `trips` | 기록과 동기화 상태(`isSynced`) |
+| `trips` | 기록, 동기화 상태(`isSynced`), 휴지통 시각(`deletedAt`), 통계 캐시(`distanceMeters`, `movingDistanceMeters`, `movingMillis`, 서버 미전송) |
 | `track_points` | 위치 점, 구간 번호, 동기화 상태 |
 | `place_markers` | 마커와 동기화 상태 |
-| `pending_deletions` | 오프라인에서 지운 기록·마커의 서버 삭제 대기열 |
+| `pending_deletions` | 서버 삭제 대기열 (지운 기록·마커, 편집해서 다시 올릴 기록의 점) |
 
 ## 권한
 
