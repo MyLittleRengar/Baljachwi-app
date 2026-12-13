@@ -1,0 +1,188 @@
+package com.project.baljachwi.ui
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.project.baljachwi.data.BaljachwiDatabase
+import com.project.baljachwi.data.TripActions
+import kotlinx.coroutines.launch
+import com.project.baljachwi.data.TripStats
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.unit.dp
+import com.project.baljachwi.data.ActivityType
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun TripDetailScreen(tripId: String, onBack: () -> Unit) {
+    val context = LocalContext.current
+    val db = remember { BaljachwiDatabase.get(context) }
+    val scope = rememberCoroutineScope()
+
+    val trip by remember(tripId) { db.tripDao().observeById(tripId) }.collectAsStateWithLifecycle(
+        initialValue = null
+    )
+    val points by remember(tripId) {
+        db.trackPointDao().observeByTrip(tripId)
+    }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val markers by remember(tripId) {
+        db.placeMarkerDao().observeByTrip(tripId)
+    }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val stats = remember(points, trip?.startedAt, trip?.endedAt) {
+        trip?.let { TripStats.from(points, it.startedAt, it.endedAt) }
+    }
+    var confirmDelete by remember { mutableStateOf(false) }
+    var showShare by remember { mutableStateOf(false) }
+    var menuOpen by remember { mutableStateOf(false) }
+    var showRename by remember { mutableStateOf(false) }
+    var showActivity by remember { mutableStateOf(false) }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(trip?.name ?: "") },
+                navigationIcon = { TextButton(onClick = onBack) { Text("← 목록") } },
+                actions = {
+                    Box {
+                        TextButton(onClick = { menuOpen = true }) { Text("메뉴") }
+                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            DropdownMenuItem(
+                                text = { Text("이름 변경") },
+                                enabled = trip != null,
+                                onClick = { menuOpen = false; showRename = true }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("유형 변경") },
+                                enabled = trip != null,
+                                onClick = { menuOpen = false; showActivity = true }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("공유") },
+                                enabled = trip != null,
+                                onClick = { menuOpen = false; showShare = true }
+                            )
+                            // 기록 중인 여행은 삭제할 수 없음
+                            DropdownMenuItem(
+                                text = { Text("삭제") },
+                                enabled = trip?.endedAt != null,
+                                onClick = { menuOpen = false; confirmDelete = true }
+                            )
+                        }
+                    }
+                })
+        }) { padding ->
+        Column(
+            Modifier
+                .padding(padding)
+                .fillMaxSize()
+        ) {
+            TripMapWithMarkers(
+                tripId = tripId,
+                points = points,
+                markers = markers,
+                fitAll = true,
+                modifier = Modifier
+                    .weight(2f)
+                    .fillMaxWidth()
+            )
+            stats?.let { StatsRow(it) }
+            trip?.let {
+                Text(
+                    "활동 유형: ${ActivityType.fromKey(it.activityType).label}",
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(horizontal = 16.dp)
+                )
+            }
+            if (markers.isEmpty()) {
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth(), contentAlignment = Alignment.Center
+                ) {
+                    Text("마커가 없어요. 위의 '마커 찍기'로 추가해 보세요")
+                }
+            } else {
+                LazyColumn(Modifier.weight(1f)) {
+                    items(markers, key = { it.id }) { m ->
+                        ListItem(
+                            headlineContent = { Text(m.title) },
+                            supportingContent = { if (m.memo.isNotBlank()) Text(m.memo) },
+                            trailingContent = {
+                                // 마커 삭제 버튼
+                                TextButton(onClick = {
+                                    scope.launch { TripActions.deleteMarker(context, m) }
+                                }) { Text("삭제") }
+                            })
+                    }
+                }
+            }
+        }
+    }
+
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("기록 삭제") },
+            text = { Text("이 기록의 경로와 마커가 모두 삭제돼요. 되돌릴 수 없어요.") },
+            confirmButton = {
+                // 기록 삭제 확인 버튼 (삭제가 끝난 뒤에 화면을 닫도록 순서를 바꿈)
+                TextButton(onClick = {
+                    confirmDelete = false
+                    scope.launch {
+                        trip?.let { TripActions.deleteTrip(context, it) }
+                        onBack()
+                    }
+                }) { Text("삭제") }
+            },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("취소") } })
+    }
+    if (showShare) {
+        ShareDialog(tripId = tripId, onDismiss = { showShare = false })
+    }
+    if (showRename) {
+        trip?.let { t ->
+            RenameDialog(
+                initial = t.name,
+                onConfirm = { name ->
+                    showRename = false
+                    scope.launch { TripActions.renameTrip(context, t.id, name) }
+                },
+                onDismiss = { showRename = false }
+            )
+        }
+    }
+    if (showActivity) {
+        trip?.let { t ->
+            ActivityDialog(
+                current = ActivityType.fromKey(t.activityType),
+                onSelect = { type ->
+                    showActivity = false
+                    scope.launch { TripActions.setActivity(context, t.id, type) }
+                },
+                onDismiss = { showActivity = false }
+            )
+        }
+    }
+}

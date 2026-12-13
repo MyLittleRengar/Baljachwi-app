@@ -1,0 +1,149 @@
+package com.project.baljachwi.data
+
+import androidx.room.Dao
+import androidx.room.Delete
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Update
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface TripDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(trip: Trip)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertIgnore(trip: Trip)
+
+    @Update
+    suspend fun update(trip: Trip)
+
+    @Delete
+    suspend fun delete(trip: Trip)
+
+    @Query("SELECT * FROM trips WHERE id = :id")
+    suspend fun getById(id: String): Trip?
+
+    @Query("SELECT * FROM trips ORDER BY startedAt DESC")
+    fun observeAll(): Flow<List<Trip>>
+
+    @Query("SELECT * FROM trips WHERE id = :id")
+    fun observeById(id: String): Flow<Trip?>
+
+    @Query("SELECT * FROM trips WHERE endedAt IS NULL ORDER BY startedAt DESC LIMIT 1")
+    suspend fun getActiveTrip(): Trip?
+
+    @Query("SELECT * FROM trips WHERE endedAt IS NULL ORDER BY startedAt DESC LIMIT 1")
+    fun observeActiveTrip(): Flow<Trip?>
+
+    @Query("SELECT * FROM trips WHERE isSynced = 0")
+    suspend fun getUnsynced(): List<Trip>
+
+    // 올리는 사이에 종료 시각, 이름, 활동 유형이 바뀌었다면 동기화 완료로 표시하지 않음
+    @Query(
+        "UPDATE trips SET isSynced = 1 WHERE id = :id AND endedAt IS :endedAt " +
+                "AND name = :name AND activityType = :activityType"
+    )
+    suspend fun markSynced(id: String, endedAt: Long?, name: String, activityType: String)
+
+    @Query("SELECT id FROM trips")
+    suspend fun getAllIds(): List<String>
+
+    @Query("SELECT COUNT(*) FROM trips WHERE isSynced = 0")
+    suspend fun countUnsynced(): Int
+
+    @Query("UPDATE trips SET name = :name, isSynced = 0 WHERE id = :id")
+    suspend fun rename(id: String, name: String)
+
+    @Query("SELECT * FROM trips")
+    suspend fun getAll(): List<Trip>
+
+    @Query("UPDATE trips SET activityType = :type, isSynced = 0 WHERE id = :id")
+    suspend fun setActivityType(id: String, type: String)
+}
+
+@Dao
+interface TrackPointDao {
+    @Insert
+    suspend fun insert(point: TrackPoint)
+
+    @Insert
+    suspend fun insertAll(points: List<TrackPoint>)
+
+    @Query("SELECT * FROM track_points WHERE tripId = :tripId ORDER BY recordedAt")
+    fun observeByTrip(tripId: String): Flow<List<TrackPoint>>
+
+    @Query("SELECT COUNT(*) FROM track_points WHERE tripId = :tripId")
+    fun observeCount(tripId: String): Flow<Int>
+
+    @Query("SELECT * FROM track_points WHERE isSynced = 0 ORDER BY id LIMIT :limit")
+    suspend fun getUnsynced(limit: Int): List<TrackPoint>
+
+    @Query("SELECT COUNT(*) FROM track_points WHERE isSynced = 0")
+    suspend fun countUnsynced(): Int
+
+    @Query("SELECT MAX(recordedAt) FROM track_points WHERE tripId = :tripId")
+    suspend fun getLastRecordedAt(tripId: String): Long?
+
+    @Query("SELECT * FROM track_points WHERE tripId = :tripId ORDER BY recordedAt")
+    suspend fun getByTrip(tripId: String): List<TrackPoint>
+
+    @Query("UPDATE track_points SET isSynced = 1 WHERE id IN (:ids)")
+    suspend fun markSynced(ids: List<Long>)
+
+    @Query("SELECT MAX(segment) FROM track_points WHERE tripId = :tripId")
+    suspend fun getMaxSegment(tripId: String): Int?
+}
+
+@Dao
+interface PlaceMarkerDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(marker: PlaceMarker)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertIgnore(marker: PlaceMarker)
+
+    @Update
+    suspend fun update(marker: PlaceMarker)
+
+    @Delete
+    suspend fun delete(marker: PlaceMarker)
+
+    @Query("SELECT * FROM place_markers WHERE tripId = :tripId ORDER BY createdAt")
+    fun observeByTrip(tripId: String): Flow<List<PlaceMarker>>
+
+    @Query("SELECT * FROM place_markers WHERE isSynced = 0")
+    suspend fun getUnsynced(): List<PlaceMarker>
+
+    // 올리는 사이에 제목/메모가 바뀌었다면 동기화 완료로 표시하지 않음
+    @Query("UPDATE place_markers SET isSynced = 1 WHERE id = :id AND title = :title AND memo = :memo")
+    suspend fun markSynced(id: String, title: String, memo: String)
+
+    @Query("SELECT * FROM place_markers WHERE id = :id")
+    suspend fun getById(id: String): PlaceMarker?
+
+    @Query("SELECT * FROM place_markers WHERE isSynced = 1")
+    suspend fun getAllSynced(): List<PlaceMarker>
+
+    @Query("UPDATE place_markers SET title = :title, memo = :memo, isSynced = 0 WHERE id = :id")
+    suspend fun updateText(id: String, title: String, memo: String)
+
+    @Query("SELECT COUNT(*) FROM place_markers WHERE isSynced = 0")
+    suspend fun countUnsynced(): Int
+}
+
+@Dao
+interface PendingDeletionDao {
+    @Insert
+    suspend fun insert(item: PendingDeletion)
+
+    @Query("SELECT * FROM pending_deletions ORDER BY id")
+    suspend fun getAll(): List<PendingDeletion>
+
+    @Query("DELETE FROM pending_deletions WHERE id = :id")
+    suspend fun delete(id: Long)
+
+    @Query("SELECT COUNT(*) FROM pending_deletions")
+    suspend fun count(): Int
+}

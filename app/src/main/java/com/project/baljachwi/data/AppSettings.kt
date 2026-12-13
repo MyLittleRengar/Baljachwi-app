@@ -1,0 +1,52 @@
+package com.project.baljachwi.data
+
+import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+
+/** 이 기기에만 저장되는 설정. 값이 바뀌면 화면이 자동으로 다시 그려져요. */
+object AppSettings {
+    private const val FILE = "settings"
+
+    var useMiles by mutableStateOf(false)
+        private set
+    var defaultActivity by mutableStateOf(ActivityType.WALK)
+        private set
+    var accuracyMeters by mutableIntStateOf(50)
+        private set
+    var intervalMode by mutableStateOf(IntervalMode.NORMAL)
+        private set
+
+    private fun prefs(context: Context) =
+        context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+
+    fun load(context: Context) {
+        val p = prefs(context)
+        useMiles = p.getBoolean("use_miles", false)
+        defaultActivity = ActivityType.fromKey(p.getString("default_activity", ActivityType.WALK.key))
+        accuracyMeters = p.getInt("accuracy_m", 50)
+        intervalMode = IntervalMode.fromKey(p.getString("interval_mode", IntervalMode.NORMAL.key))
+    }
+
+    fun setUseMiles(context: Context, value: Boolean) {
+        useMiles = value
+        prefs(context).edit().putBoolean("use_miles", value).apply()
+    }
+
+    fun setDefaultActivity(context: Context, value: ActivityType) {
+        defaultActivity = value
+        prefs(context).edit().putString("default_activity", value.key).apply()
+    }
+
+    fun setAccuracyMeters(context: Context, value: Int) {
+        accuracyMeters = value
+        prefs(context).edit().putInt("accuracy_m", value).apply()
+    }
+
+    fun setIntervalMode(context: Context, value: IntervalMode) {
+        intervalMode = value
+        prefs(context).edit().putString("interval_mode", value.key).apply()
+    }
+}
