@@ -3,6 +3,7 @@ package com.project.baljachwi.data.remote
 import androidx.room.withTransaction
 import com.project.baljachwi.data.BaljachwiDatabase
 import com.project.baljachwi.data.PendingDeletion
+import com.project.baljachwi.data.StatsBackfill
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.query.Order
@@ -24,19 +25,36 @@ class SyncManager(private val db: BaljachwiDatabase) {
         auth.awaitInitialization()
         if (auth.currentSessionOrNull() == null) return@withLock
 
+        purgeExpiredTrash()
         pushDeletions()
         pushTrips()
         pushMarkers()
         pushPoints()
         pull()
+        StatsBackfill.run(db)
     }
 
     private suspend fun pushDeletions() {
         val client = Supabase.client
         for (p in db.pendingDeletionDao().getAll()) {
-            val table = if (p.type == PendingDeletion.TRIP) "trips" else "place_markers"
-            client.from(table).delete { filter { eq("id", p.targetId) } }
+            when (p.type) {
+                PendingDeletion.TRIP -> client.from("trips").delete { filter { eq("id", p.targetId) } }
+                PendingDeletion.MARKER -> client.from("place_markers").delete { filter { eq("id", p.targetId) } }
+                // 점을 편집한 기록: 서버의 점을 전부 지우고, 이어지는 pushPoints에서 새 점으로 다시 올림
+                PendingDeletion.POINTS -> client.from("track_points").delete { filter { eq("trip_id", p.targetId) } }
+            }
             db.pendingDeletionDao().delete(p.id)
+        }
+    }
+
+    /** 휴지통에 30일 넘게 있던 기록을 영구 삭제 */
+    private suspend fun purgeExpiredTrash() {
+        val cutoff = System.currentTimeMillis() - 30L * 24 * 60 * 60 * 1000
+        for (trip in db.tripDao().getExpiredTrashed(cutoff)) {
+            db.withTransaction {
+                db.pendingDeletionDao().insert(PendingDeletion(type = PendingDeletion.TRIP, targetId = trip.id))
+                db.tripDao().delete(trip)
+            }
         }
     }
 
@@ -44,7 +62,9 @@ class SyncManager(private val db: BaljachwiDatabase) {
         val trips = db.tripDao().getUnsynced()
         if (trips.isEmpty()) return
         Supabase.client.from("trips").upsert(trips.map { it.toDto() })
-        trips.forEach { db.tripDao().markSynced(it.id, it.endedAt, it.name, it.activityType) }
+        trips.forEach {
+            db.tripDao().markSynced(it.id, it.startedAt, it.endedAt, it.name, it.activityType, it.deletedAt)
+        }
     }
 
     private suspend fun pushMarkers() {
@@ -90,18 +110,22 @@ class SyncManager(private val db: BaljachwiDatabase) {
             if (t.id in pendingIds) continue
 
             if (t.id in localIds) {
-                // 내가 아직 올리지 않은 변경이 없을 때만 서버 값을 따라감
+                // 내가 아직 올리지 않은 변경이 없을 때만 서버 값을 따라감 (웹에서 바꾼 이름·유형·휴지통 상태)
                 db.withTransaction {
                     val local = db.tripDao().getById(t.id)
+                    val remoteDeleted = t.deletedAt.takeIf { it > 0 }
                     if (local != null && local.isSynced &&
-                        (local.name != t.name || local.activityType != t.activityType)
+                        (local.name != t.name || local.activityType != t.activityType || local.deletedAt != remoteDeleted)
                     ) {
-                        db.tripDao().update(local.copy(name = t.name, activityType = t.activityType))
+                        db.tripDao().update(
+                            local.copy(name = t.name, activityType = t.activityType, deletedAt = remoteDeleted)
+                        )
                     }
                 }
                 continue
             }
-            if (t.endedAt == null) continue
+            // 휴지통에 있는 기록은 새로 내려받지 않음
+            if (t.endedAt == null || t.deletedAt > 0) continue
 
             val points = mutableListOf<TrackPointDto>()
             var from = 0L

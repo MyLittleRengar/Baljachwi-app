@@ -13,5 +13,6 @@ data class PendingDeletion(
     companion object {
         const val TRIP = "trip"
         const val MARKER = "marker"
+        const val POINTS = "points" // 기록의 점을 서버에서 전부 지우고 다시 올릴 때
     }
 }

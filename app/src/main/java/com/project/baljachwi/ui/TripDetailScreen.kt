@@ -33,10 +33,19 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.unit.dp
 import com.project.baljachwi.data.ActivityType
+import android.net.Uri
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import com.project.baljachwi.data.ExportFormat
+import com.project.baljachwi.data.TripEditor
+import com.project.baljachwi.data.TripExporter
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TripDetailScreen(tripId: String, onBack: () -> Unit) {
+fun TripDetailScreen(tripId: String, onBack: () -> Unit, onEdit: () -> Unit) {
     val context = LocalContext.current
     val db = remember { BaljachwiDatabase.get(context) }
     val scope = rememberCoroutineScope()
@@ -58,6 +67,35 @@ fun TripDetailScreen(tripId: String, onBack: () -> Unit) {
     var menuOpen by remember { mutableStateOf(false) }
     var showRename by remember { mutableStateOf(false) }
     var showActivity by remember { mutableStateOf(false) }
+    var showExport by remember { mutableStateOf(false) }
+    var showMerge by remember { mutableStateOf(false) }
+
+    fun saveExport(uri: Uri?, format: ExportFormat) {
+        val t = trip ?: return
+        if (uri == null) return
+        scope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                try {
+                    val text = TripExporter.build(format, t, points, markers)
+                    context.contentResolver.openOutputStream(uri)?.use { it.write(text.toByteArray(Charsets.UTF_8)) }
+                    true
+                } catch (e: Exception) {
+                    false
+                }
+            }
+            Toast.makeText(context, if (ok) "저장했어요" else "저장하지 못했어요", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    val gpxLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument(ExportFormat.GPX.mime)
+    ) { saveExport(it, ExportFormat.GPX) }
+    val kmlLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument(ExportFormat.KML.mime)
+    ) { saveExport(it, ExportFormat.KML) }
+    val csvLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument(ExportFormat.CSV.mime)
+    ) { saveExport(it, ExportFormat.CSV) }
 
     Scaffold(
         topBar = {
@@ -83,9 +121,23 @@ fun TripDetailScreen(tripId: String, onBack: () -> Unit) {
                                 enabled = trip != null,
                                 onClick = { menuOpen = false; showShare = true }
                             )
-                            // 기록 중인 여행은 삭제할 수 없음
                             DropdownMenuItem(
-                                text = { Text("삭제") },
+                                text = { Text("내보내기") },
+                                enabled = trip != null,
+                                onClick = { menuOpen = false; showExport = true }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("기록 편집") },
+                                enabled = trip?.endedAt != null,
+                                onClick = { menuOpen = false; onEdit() }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("다른 기록과 합치기") },
+                                enabled = trip?.endedAt != null,
+                                onClick = { menuOpen = false; showMerge = true }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("휴지통으로 이동") },
                                 enabled = trip?.endedAt != null,
                                 onClick = { menuOpen = false; confirmDelete = true }
                             )
@@ -184,5 +236,35 @@ fun TripDetailScreen(tripId: String, onBack: () -> Unit) {
                 onDismiss = { showActivity = false }
             )
         }
+    }
+    if (showExport) {
+        trip?.let { t ->
+            ExportDialog(
+                onPick = { format ->
+                    showExport = false
+                    val name = TripExporter.fileName(t, format)
+                    when (format) {
+                        ExportFormat.GPX -> gpxLauncher.launch(name)
+                        ExportFormat.KML -> kmlLauncher.launch(name)
+                        ExportFormat.CSV -> csvLauncher.launch(name)
+                    }
+                },
+                onDismiss = { showExport = false }
+            )
+        }
+    }
+
+    if (showMerge) {
+        MergeDialog(
+            currentId = tripId,
+            onMerge = { sourceId ->
+                showMerge = false
+                scope.launch {
+                    TripEditor.merge(context, tripId, sourceId)
+                    Toast.makeText(context, "합쳤어요. 합친 기록은 휴지통에 있어요", Toast.LENGTH_LONG).show()
+                }
+            },
+            onDismiss = { showMerge = false }
+        )
     }
 }

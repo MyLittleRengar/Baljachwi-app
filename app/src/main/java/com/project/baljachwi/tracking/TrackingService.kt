@@ -38,6 +38,7 @@ import java.util.Date
 import java.util.Locale
 import com.project.baljachwi.data.ActivityType
 import com.project.baljachwi.data.AppSettings
+import com.project.baljachwi.data.StatsBackfill
 
 class TrackingService : Service() {
 
@@ -242,6 +243,7 @@ class TrackingService : Service() {
         scope.launch {
             db.tripDao().getActiveTrip()?.let {
                 db.tripDao().update(it.copy(endedAt = System.currentTimeMillis(), isSynced = false))
+                StatsBackfill.run(db)
             }
             SyncWorker.enqueueNow(applicationContext)
             tripId = null

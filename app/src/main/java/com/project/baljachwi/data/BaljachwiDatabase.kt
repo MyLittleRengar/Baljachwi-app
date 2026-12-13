@@ -9,7 +9,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [Trip::class, TrackPoint::class, PlaceMarker::class, PendingDeletion::class],
-    version = 4,
+    version = 6,
     exportSchema = true
 )
 abstract class BaljachwiDatabase : RoomDatabase() {
@@ -43,13 +43,27 @@ abstract class BaljachwiDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE trips ADD COLUMN distanceMeters REAL")
+                db.execSQL("ALTER TABLE trips ADD COLUMN movingDistanceMeters REAL")
+                db.execSQL("ALTER TABLE trips ADD COLUMN movingMillis INTEGER")
+            }
+        }
+
+        private val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE trips ADD COLUMN deletedAt INTEGER")
+            }
+        }
+
         fun get(context: Context): BaljachwiDatabase =
             instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
                     context.applicationContext,
                     BaljachwiDatabase::class.java,
                     "baljachwi.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build().also { instance = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6).build().also { instance = it }
             }
     }
 }

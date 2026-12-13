@@ -11,18 +11,25 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.project.baljachwi.data.ActivityType
 import com.project.baljachwi.data.AppSettings
+import com.project.baljachwi.data.BaljachwiDatabase
 import com.project.baljachwi.data.IntervalMode
 
 @Composable
-fun SettingsScreen() {
+fun SettingsScreen(onOpenTrash: () -> Unit) {
     val context = LocalContext.current
+    val trashCount by remember { BaljachwiDatabase.get(context).tripDao().observeTrashedCount() }
+        .collectAsStateWithLifecycle(initialValue = 0)
 
     Column(
         modifier = Modifier
@@ -82,6 +89,7 @@ fun SettingsScreen() {
             )
         }
 
+        OutlinedButton(onClick = onOpenTrash) { Text("휴지통 (${trashCount}개)") }
         HorizontalDivider()
         Text("계정", style = MaterialTheme.typography.titleMedium)
         AccountSection()

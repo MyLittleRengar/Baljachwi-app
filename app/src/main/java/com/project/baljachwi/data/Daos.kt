@@ -25,7 +25,7 @@ interface TripDao {
     @Query("SELECT * FROM trips WHERE id = :id")
     suspend fun getById(id: String): Trip?
 
-    @Query("SELECT * FROM trips ORDER BY startedAt DESC")
+    @Query("SELECT * FROM trips WHERE deletedAt IS NULL ORDER BY startedAt DESC")
     fun observeAll(): Flow<List<Trip>>
 
     @Query("SELECT * FROM trips WHERE id = :id")
@@ -40,12 +40,15 @@ interface TripDao {
     @Query("SELECT * FROM trips WHERE isSynced = 0")
     suspend fun getUnsynced(): List<Trip>
 
-    // 올리는 사이에 종료 시각, 이름, 활동 유형이 바뀌었다면 동기화 완료로 표시하지 않음
+    // 올리는 사이에 값이 바뀌었다면 동기화 완료로 표시하지 않음
     @Query(
-        "UPDATE trips SET isSynced = 1 WHERE id = :id AND endedAt IS :endedAt " +
-                "AND name = :name AND activityType = :activityType"
+        "UPDATE trips SET isSynced = 1 WHERE id = :id AND startedAt = :startedAt " +
+                "AND endedAt IS :endedAt AND name = :name AND activityType = :activityType " +
+                "AND deletedAt IS :deletedAt"
     )
-    suspend fun markSynced(id: String, endedAt: Long?, name: String, activityType: String)
+    suspend fun markSynced(
+        id: String, startedAt: Long, endedAt: Long?, name: String, activityType: String, deletedAt: Long?
+    )
 
     @Query("SELECT id FROM trips")
     suspend fun getAllIds(): List<String>
@@ -53,14 +56,44 @@ interface TripDao {
     @Query("SELECT COUNT(*) FROM trips WHERE isSynced = 0")
     suspend fun countUnsynced(): Int
 
-    @Query("UPDATE trips SET name = :name, isSynced = 0 WHERE id = :id")
-    suspend fun rename(id: String, name: String)
-
     @Query("SELECT * FROM trips")
     suspend fun getAll(): List<Trip>
 
+    @Query("UPDATE trips SET name = :name, isSynced = 0 WHERE id = :id")
+    suspend fun rename(id: String, name: String)
+
     @Query("UPDATE trips SET activityType = :type, isSynced = 0 WHERE id = :id")
     suspend fun setActivityType(id: String, type: String)
+
+    @Query(
+        "UPDATE trips SET distanceMeters = :distance, movingDistanceMeters = :movingDistance, " +
+                "movingMillis = :movingMillis WHERE id = :id"
+    )
+    suspend fun setStats(id: String, distance: Double, movingDistance: Double, movingMillis: Long)
+
+    @Query("SELECT * FROM trips WHERE endedAt IS NOT NULL AND distanceMeters IS NULL AND deletedAt IS NULL")
+    suspend fun getWithoutStats(): List<Trip>
+
+    // ---- 휴지통 ----
+    @Query("UPDATE trips SET deletedAt = :deletedAt, isSynced = 0 WHERE id = :id")
+    suspend fun setDeletedAt(id: String, deletedAt: Long?)
+
+    @Query("SELECT * FROM trips WHERE deletedAt IS NOT NULL ORDER BY deletedAt DESC")
+    fun observeTrashed(): Flow<List<Trip>>
+
+    @Query("SELECT COUNT(*) FROM trips WHERE deletedAt IS NOT NULL")
+    fun observeTrashedCount(): Flow<Int>
+
+    @Query("SELECT * FROM trips WHERE deletedAt IS NOT NULL AND deletedAt < :before")
+    suspend fun getExpiredTrashed(before: Long): List<Trip>
+
+    // ---- 점 편집 ----
+    // 시작/종료 시각을 바꾸고, 통계 캐시를 비워서 다시 계산하게 함
+    @Query(
+        "UPDATE trips SET startedAt = :startedAt, endedAt = :endedAt, isSynced = 0, " +
+                "distanceMeters = NULL, movingDistanceMeters = NULL, movingMillis = NULL WHERE id = :id"
+    )
+    suspend fun updateTimes(id: String, startedAt: Long, endedAt: Long)
 }
 
 @Dao
@@ -94,6 +127,9 @@ interface TrackPointDao {
 
     @Query("SELECT MAX(segment) FROM track_points WHERE tripId = :tripId")
     suspend fun getMaxSegment(tripId: String): Int?
+
+    @Query("DELETE FROM track_points WHERE tripId = :tripId")
+    suspend fun deleteByTrip(tripId: String)
 }
 
 @Dao
@@ -131,6 +167,9 @@ interface PlaceMarkerDao {
 
     @Query("SELECT COUNT(*) FROM place_markers WHERE isSynced = 0")
     suspend fun countUnsynced(): Int
+
+    @Query("SELECT * FROM place_markers WHERE tripId = :tripId")
+    suspend fun getByTripOnce(tripId: String): List<PlaceMarker>
 }
 
 @Dao

@@ -44,6 +44,7 @@ fun TripMap(
     modifier: Modifier = Modifier,
     fitAll: Boolean = false,
     myLocation: LatLng? = null,
+    ghostPoints: List<LatLng> = emptyList(),
     recenterTick: Int = 0,
     onMapClick: (LatLng) -> Unit = {},
     onMapLongClick: (LatLng) -> Unit = {},
@@ -59,6 +60,7 @@ fun TripMap(
     val latestOnMapClick by rememberUpdatedState(onMapClick)
     val latestOnMapLongClick by rememberUpdatedState(onMapLongClick)
     val latestOnMarkerClick by rememberUpdatedState(onMarkerClick)
+    var ghostStyles by remember { mutableStateOf<LabelStyles?>(null) }
 
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
@@ -110,6 +112,10 @@ fun TripMap(
         myStyles = map.labelManager?.addLabelStyles(
             LabelStyles.from(LabelStyle.from(dot).setAnchorPoint(0.5f, 0.5f))
         )
+        val ghost = ContextCompat.getDrawable(context, R.drawable.ic_ghost_dot)!!.toBitmap(36, 36)
+        ghostStyles = map.labelManager?.addLabelStyles(
+            LabelStyles.from(LabelStyle.from(ghost).setAnchorPoint(0.5f, 0.5f))
+        )
         map.setOnMapClickListener(KakaoMap.OnMapClickListener { _, position, _, _ ->
             latestOnMapClick(position)
         })
@@ -124,8 +130,8 @@ fun TripMap(
         })
     }
 
-    LaunchedEffect(kakaoMap, markerStyles, myStyles, points, markers, myLocation) {
-        val map = kakaoMap ?: return@LaunchedEffect
+    LaunchedEffect(kakaoMap, markerStyles, myStyles, ghostStyles, points, markers, myLocation, ghostPoints) {
+    val map = kakaoMap ?: return@LaunchedEffect
 
         // 경로: 구간(일시정지/재시작)마다 따로 그려서 끊긴 곳이 이어지지 않게 함
         val routeLayer = map.routeLineManager?.layer
@@ -158,6 +164,12 @@ fun TripMap(
             labelLayer?.addLabel(
                 LabelOptions.from("me", myLocation).setStyles(mine).setClickable(false)
             )
+        }
+        val gs = ghostStyles
+        if (gs != null) {
+            ghostPoints.forEachIndexed { i, g ->
+                labelLayer?.addLabel(LabelOptions.from("g$i", g).setStyles(gs).setClickable(false))
+            }
         }
 
         if (points.isNotEmpty() && centeredTripId != tripId) {

@@ -43,4 +43,15 @@ object TripActions {
         BaljachwiDatabase.get(context).placeMarkerDao().updateText(markerId, title, memo)
         SyncWorker.enqueueNow(context)
     }
+
+    /** 휴지통으로 이동 (30일 뒤 영구 삭제) */
+    suspend fun trashTrip(context: Context, tripId: String) {
+        BaljachwiDatabase.get(context).tripDao().setDeletedAt(tripId, System.currentTimeMillis())
+        SyncWorker.enqueueNow(context)
+    }
+
+    suspend fun restoreTrip(context: Context, tripId: String) {
+        BaljachwiDatabase.get(context).tripDao().setDeletedAt(tripId, null)
+        SyncWorker.enqueueNow(context)
+    }
 }

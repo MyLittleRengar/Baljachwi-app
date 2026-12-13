@@ -20,6 +20,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.project.baljachwi.data.BaljachwiDatabase
+import com.project.baljachwi.data.StatsBackfill
 import com.project.baljachwi.data.remote.Supabase
 import com.project.baljachwi.data.remote.SyncWorker
 import io.github.jan.supabase.auth.auth
@@ -42,24 +44,43 @@ fun AppRoot() {
 @Composable
 private fun SignedInRoot() {
     val context = LocalContext.current
-    LaunchedEffect(Unit) { SyncWorker.enqueueNow(context) }
-
-
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var detailTripId by rememberSaveable { mutableStateOf<String?>(null) }
+    var editTripId by rememberSaveable { mutableStateOf<String?>(null) }
+    var showTrash by rememberSaveable { mutableStateOf(false) }
 
+    LaunchedEffect(Unit) {
+        SyncWorker.enqueueNow(context)
+        // 통계가 아직 계산되지 않은 이전 기록을 계산
+        StatsBackfill.run(BaljachwiDatabase.get(context))
+    }
+
+    val editId = detailTripId?.let { editTripId }
     val id = detailTripId
-    if (id != null) {
-        BackHandler { detailTripId = null }
-        TripDetailScreen(tripId = id, onBack = { detailTripId = null })
-    } else {
-        Scaffold(
+    when {
+        editId != null -> {
+            BackHandler { editTripId = null }
+            TripEditScreen(tripId = editId, onBack = { editTripId = null })
+        }
+        id != null -> {
+            BackHandler { detailTripId = null }
+            TripDetailScreen(
+                tripId = id,
+                onBack = { detailTripId = null },
+                onEdit = { editTripId = id }
+            )
+        }
+        showTrash -> {
+            BackHandler { showTrash = false }
+            TrashScreen(onBack = { showTrash = false })
+        }
+        else -> Scaffold(
             bottomBar = {
                 NavigationBar {
                     NavigationBarItem(selected = tab == 0, onClick = { tab = 0 }, icon = {}, label = { Text("기록") })
                     NavigationBarItem(selected = tab == 1, onClick = { tab = 1 }, icon = {}, label = { Text("목록") })
-                    NavigationBarItem(selected = tab == 2, onClick = { tab = 2 }, icon = {}, label = { Text("설정") })
-
+                    NavigationBarItem(selected = tab == 2, onClick = { tab = 2 }, icon = {}, label = { Text("요약") })
+                    NavigationBarItem(selected = tab == 3, onClick = { tab = 3 }, icon = {}, label = { Text("설정") })
                 }
             }
         ) { padding ->
@@ -67,7 +88,8 @@ private fun SignedInRoot() {
                 when (tab) {
                     0 -> MainScreen()
                     1 -> TripListScreen(onOpen = { detailTripId = it })
-                    else -> SettingsScreen()
+                    2 -> SummaryScreen()
+                    else -> SettingsScreen(onOpenTrash = { showTrash = true })
                 }
             }
         }

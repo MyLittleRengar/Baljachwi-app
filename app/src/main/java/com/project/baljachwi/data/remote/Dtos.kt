@@ -12,7 +12,8 @@ data class TripDto(
     val name: String,
     @SerialName("started_at") val startedAt: Long,
     @SerialName("ended_at") val endedAt: Long?,
-    @SerialName("activity_type") val activityType: String
+    @SerialName("activity_type") val activityType: String,
+    @SerialName("deleted_at") val deletedAt: Long // 0이면 정상, 0보다 크면 휴지통에 들어간 시각
 )
 
 @Serializable
@@ -37,10 +38,10 @@ data class MarkerDto(
     @SerialName("created_at") val createdAt: Long
 )
 
-fun Trip.toDto() = TripDto(id, name, startedAt, endedAt, activityType)
+fun Trip.toDto() = TripDto(id, name, startedAt, endedAt, activityType, deletedAt ?: 0L)
 fun TripDto.toEntity() = Trip(
     id = id, name = name, startedAt = startedAt, endedAt = endedAt,
-    isSynced = true, activityType = activityType
+    isSynced = true, activityType = activityType, deletedAt = deletedAt.takeIf { it > 0 }
 )
 
 fun TrackPoint.toDto() = TrackPointDto(tripId, latitude, longitude, accuracy, recordedAt, segment)
