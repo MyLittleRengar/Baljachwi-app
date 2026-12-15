@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import android.util.Base64
 import android.util.Log
 import com.kakao.vectormap.KakaoMapSdk
+import com.project.baljachwi.data.AppLock
 import com.project.baljachwi.data.AppSettings
 import com.project.baljachwi.data.remote.SyncWorker
 import java.security.MessageDigest
@@ -13,10 +14,14 @@ class BaljachwiApp : Application() {
     override fun onCreate() {
         super.onCreate()
         AppSettings.load(this)
+        AppLock.load(this)
         KakaoMapSdk.init(this, BuildConfig.KAKAO_NATIVE_APP_KEY)
         if (BuildConfig.DEBUG) logKeyHash() // 키 해시 등록 후 삭제해도 됨
         SyncWorker.schedulePeriodic(this)
         SyncWorker.enqueueNow(this)
+        if (com.project.baljachwi.data.BackupManager.folderUri(this) != null) {
+            com.project.baljachwi.data.BackupWorker.schedule(this)
+        }
     }
 
     @Suppress("DEPRECATION")

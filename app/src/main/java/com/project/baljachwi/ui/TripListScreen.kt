@@ -77,6 +77,13 @@ fun TripListScreen(onOpen: (String) -> Unit) {
         if (uri != null) {
             scope.launch {
                 try {
+                    val restored = TripImporter.tryImportBackup(context, uri)
+                    if (restored != null) {
+                        Toast.makeText(
+                            context, "백업에서 기록 ${restored}개를 복원했어요 (이미 있는 기록은 건너뛰었어요)", Toast.LENGTH_LONG
+                        ).show()
+                        return@launch
+                    }
                     val r = TripImporter.import(context, uri)
                     Toast.makeText(
                         context, "가져왔어요: 점 ${r.points}개, 마커 ${r.markers}개", Toast.LENGTH_LONG

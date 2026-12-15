@@ -1,3 +1,5 @@
 <resources>
     <string name="app_name">발자취</string>
+    <string name="tile_label">발자취 기록</string>
+    <string name="widget_description">홈 화면에서 이동 기록을 시작하고 종료해요</string>
 </resources>

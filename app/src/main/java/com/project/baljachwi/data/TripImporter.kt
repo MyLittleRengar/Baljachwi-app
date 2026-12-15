@@ -13,6 +13,9 @@ import java.io.ByteArrayInputStream
 import java.time.Instant
 import java.time.OffsetDateTime
 import java.util.UUID
+import android.util.JsonReader
+import android.util.JsonToken
+import java.io.InputStreamReader
 
 object TripImporter {
 
@@ -88,6 +91,153 @@ object TripImporter {
         }
         SyncWorker.enqueueNow(context)
         Result(tripId, points.size, markers.size)
+    }
+
+    // ---- 백업 JSON 복원 (웹의 "전체 내보내기" 파일) ----
+
+    private data class RawBackupMarker(
+        val lat: Double, val lon: Double, val title: String, val memo: String, val createdAt: Long
+    )
+
+    /** 백업 JSON이면 복원하고 복원한 기록 수를 돌려줌. 다른 형식이면 null */
+    suspend fun tryImportBackup(context: Context, uri: Uri): Int? = withContext(Dispatchers.IO) {
+        val head = context.contentResolver.openInputStream(uri)?.use { s ->
+            val buf = ByteArray(64)
+            val n = s.read(buf)
+            if (n > 0) String(buf, 0, n, Charsets.UTF_8) else ""
+        } ?: return@withContext null
+        if (!head.trimStart('\uFEFF', ' ', '\n', '\r', '\t').startsWith("{")) return@withContext null
+
+        val db = BaljachwiDatabase.get(context)
+        // 이미 있는 기록(시작 시각과 이름이 같은 것)은 건너뜀
+        val existing = db.tripDao().getAll().map { "${it.startedAt}|${it.name}" }.toHashSet()
+        var restored = 0
+        try {
+            context.contentResolver.openInputStream(uri)!!.use { input ->
+                JsonReader(InputStreamReader(input, Charsets.UTF_8)).use { r ->
+                    r.beginObject()
+                    while (r.hasNext()) {
+                        if (r.nextName() == "trips") {
+                            r.beginArray()
+                            while (r.hasNext()) {
+                                if (readBackupTrip(context, r, existing)) restored++
+                            }
+                            r.endArray()
+                        } else {
+                            r.skipValue()
+                        }
+                    }
+                    r.endObject()
+                }
+            }
+        } catch (e: Exception) {
+            throw ImportException("백업 파일을 읽지 못했어요. 발자취 웹에서 내보낸 파일이 맞는지 확인해 주세요.")
+        }
+        SyncWorker.enqueueNow(context)
+        restored
+    }
+
+    private fun JsonReader.stringOrEmpty(): String =
+        if (peek() == JsonToken.NULL) { nextNull(); "" } else nextString()
+
+    private fun JsonReader.longOrNull(): Long? =
+        if (peek() == JsonToken.NULL) { nextNull(); null } else nextLong()
+
+    private suspend fun readBackupTrip(context: Context, r: JsonReader, existing: MutableSet<String>): Boolean {
+        var name = ""
+        var startedAt = 0L
+        var endedAt: Long? = null
+        var type = "other"
+        var deletedAt = 0L
+        val tripId = UUID.randomUUID().toString()
+        val points = ArrayList<TrackPoint>()
+        val rawMarkers = ArrayList<RawBackupMarker>()
+
+        r.beginObject()
+        while (r.hasNext()) {
+            when (r.nextName()) {
+                "name" -> name = r.stringOrEmpty()
+                "started_at" -> startedAt = r.nextLong()
+                "ended_at" -> endedAt = r.longOrNull()
+                "activity_type" -> type = r.stringOrEmpty()
+                "deleted_at" -> deletedAt = r.longOrNull() ?: 0L
+                "points" -> {
+                    r.beginArray()
+                    while (r.hasNext()) {
+                        r.beginArray()
+                        val lat = r.nextDouble()
+                        val lon = r.nextDouble()
+                        val t = r.nextLong()
+                        val seg = r.nextInt()
+                        val acc = if (r.hasNext()) {
+                            if (r.peek() == JsonToken.NULL) { r.nextNull(); 10f } else r.nextDouble().toFloat()
+                        } else 10f
+                        while (r.hasNext()) r.skipValue()
+                        r.endArray()
+                        points.add(
+                            TrackPoint(
+                                tripId = tripId, latitude = lat, longitude = lon,
+                                accuracy = acc, recordedAt = t, segment = seg
+                            )
+                        )
+                    }
+                    r.endArray()
+                }
+                "markers" -> {
+                    r.beginArray()
+                    while (r.hasNext()) {
+                        var la = 0.0
+                        var lo = 0.0
+                        var title = ""
+                        var memo = ""
+                        var created = 0L
+                        r.beginObject()
+                        while (r.hasNext()) {
+                            when (r.nextName()) {
+                                "latitude" -> la = r.nextDouble()
+                                "longitude" -> lo = r.nextDouble()
+                                "title" -> title = r.stringOrEmpty()
+                                "memo" -> memo = r.stringOrEmpty()
+                                "created_at" -> created = r.longOrNull() ?: 0L
+                                else -> r.skipValue()
+                            }
+                        }
+                        r.endObject()
+                        rawMarkers.add(RawBackupMarker(la, lo, title, memo, created))
+                    }
+                    r.endArray()
+                }
+                else -> r.skipValue()
+            }
+        }
+        r.endObject()
+
+        val key = "$startedAt|$name"
+        if (deletedAt > 0 || (points.isEmpty() && rawMarkers.isEmpty()) || key in existing) return false
+        existing.add(key)
+
+        val trip = Trip(
+            id = tripId,
+            name = name.ifBlank { "가져온 기록" }.take(50),
+            startedAt = startedAt,
+            endedAt = endedAt ?: points.lastOrNull()?.recordedAt ?: startedAt,
+            isSynced = false,
+            activityType = type
+        )
+        val markers = rawMarkers.map {
+            PlaceMarker(
+                tripId = tripId, latitude = it.lat, longitude = it.lon,
+                title = it.title.take(50), memo = it.memo,
+                createdAt = if (it.createdAt > 0) it.createdAt else startedAt
+            )
+        }
+        val db = BaljachwiDatabase.get(context)
+        db.withTransaction {
+            db.tripDao().insert(trip)
+            points.chunked(2000).forEach { db.trackPointDao().insertAll(it) }
+            markers.forEach { db.placeMarkerDao().insert(it) }
+        }
+        return true
     }
 
     private fun displayName(context: Context, uri: Uri): String? =

@@ -24,10 +24,16 @@ import com.project.baljachwi.data.ActivityType
 import com.project.baljachwi.data.AppSettings
 import com.project.baljachwi.data.BaljachwiDatabase
 import com.project.baljachwi.data.IntervalMode
+import android.widget.Toast
+import androidx.compose.material3.Switch
+import androidx.compose.ui.Alignment
+import androidx.fragment.app.FragmentActivity
+import com.project.baljachwi.data.AppLock
 
 @Composable
-fun SettingsScreen(onOpenTrash: () -> Unit) {
+fun SettingsScreen(onOpenTrash: () -> Unit, onOpenStorage: () -> Unit) {
     val context = LocalContext.current
+    val activity = context.findActivity() as? FragmentActivity
     val trashCount by remember { BaljachwiDatabase.get(context).tripDao().observeTrashedCount() }
         .collectAsStateWithLifecycle(initialValue = 0)
 
@@ -78,6 +84,62 @@ fun SettingsScreen(onOpenTrash: () -> Unit) {
             )
         }
 
+        Text("보안", style = MaterialTheme.typography.titleMedium)
+
+        SettingGroup(
+            title = "앱 잠금",
+            description = "앱을 열 때 지문, 얼굴, 기기의 PIN·패턴으로 확인해요. 켜면 최근 앱 화면에서 내용이 가려지고 스크린샷이 막혀요. 잠겨 있어도 기록은 계속돼요."
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Switch(
+                    checked = AppLock.enabled,
+                    onCheckedChange = { want ->
+                        if (want && !AppLock.canAuthenticate(context)) {
+                            Toast.makeText(
+                                context, "기기에 화면 잠금(PIN, 패턴, 지문)을 먼저 설정해 주세요", Toast.LENGTH_LONG
+                            ).show()
+                        } else {
+                            activity?.let {
+                                AppLock.authenticate(
+                                    activity = it,
+                                    title = if (want) "앱 잠금 켜기" else "앱 잠금 끄기",
+                                    onSuccess = { AppLock.setEnabled(context, want) },
+                                    onError = { msg -> Toast.makeText(context, msg, Toast.LENGTH_SHORT).show() }
+                                )
+                            }
+                        }
+                    }
+                )
+                Text(if (AppLock.enabled) "켜짐" else "꺼짐")
+            }
+        }
+
+        if (AppLock.enabled) {
+            SettingGroup(title = "잠그는 시점") {
+                ChipGroup(
+                    options = listOf(0, 60, 300),
+                    selected = AppLock.timeoutSec,
+                    label = {
+                        when (it) {
+                            0 -> "나갈 때마다"
+                            60 -> "1분 뒤"
+                            else -> "5분 뒤"
+                        }
+                    },
+                    onSelect = { AppLock.setTimeout(context, it) }
+                )
+            }
+        }
+
+        Text("빠른 실행", style = MaterialTheme.typography.titleMedium)
+        Text(
+            "빠른 설정 패널의 편집에서 '발자취 기록' 타일을 추가하면 알림창에서 바로 기록을 시작하고 종료할 수 있어요. " +
+                    "홈 화면을 길게 눌러 위젯 목록에서 '발자취'를 추가하면 홈 화면에서 시작, 일시정지, 종료할 수 있어요. " +
+                    "처음에는 위치 권한을 앱에서 먼저 허용해 주세요.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+
         Text("표시", style = MaterialTheme.typography.titleMedium)
 
         SettingGroup(title = "거리 단위", description = "앱 화면에만 적용돼요. 웹은 km로 표시돼요.") {
@@ -89,6 +151,7 @@ fun SettingsScreen(onOpenTrash: () -> Unit) {
             )
         }
 
+        OutlinedButton(onClick = onOpenStorage) { Text("저장 공간 · 백업") }
         OutlinedButton(onClick = onOpenTrash) { Text("휴지통 (${trashCount}개)") }
         HorizontalDivider()
         Text("계정", style = MaterialTheme.typography.titleMedium)

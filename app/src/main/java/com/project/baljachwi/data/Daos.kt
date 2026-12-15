@@ -94,6 +94,18 @@ interface TripDao {
                 "distanceMeters = NULL, movingDistanceMeters = NULL, movingMillis = NULL WHERE id = :id"
     )
     suspend fun updateTimes(id: String, startedAt: Long, endedAt: Long)
+
+    @Query("SELECT COUNT(*) FROM trips WHERE deletedAt IS NULL")
+    suspend fun countAll(): Int
+
+    @Query("SELECT * FROM trips WHERE endedAt IS NOT NULL AND deletedAt IS NULL AND endedAt < :before")
+    suspend fun getEndedBefore(before: Long): List<Trip>
+
+    @Query("UPDATE trips SET distanceMeters = NULL, movingDistanceMeters = NULL, movingMillis = NULL WHERE id = :id")
+    suspend fun clearStats(id: String)
+
+    @Query("SELECT * FROM trips WHERE endedAt IS NOT NULL AND deletedAt IS NULL ORDER BY startedAt DESC LIMIT 1")
+    suspend fun getLatestEnded(): Trip?
 }
 
 @Dao
@@ -130,6 +142,9 @@ interface TrackPointDao {
 
     @Query("DELETE FROM track_points WHERE tripId = :tripId")
     suspend fun deleteByTrip(tripId: String)
+
+    @Query("SELECT COUNT(*) FROM track_points")
+    suspend fun countAll(): Int
 }
 
 @Dao

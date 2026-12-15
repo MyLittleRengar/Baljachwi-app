@@ -48,6 +48,7 @@ private fun SignedInRoot() {
     var detailTripId by rememberSaveable { mutableStateOf<String?>(null) }
     var editTripId by rememberSaveable { mutableStateOf<String?>(null) }
     var showTrash by rememberSaveable { mutableStateOf(false) }
+    var showStorage by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         SyncWorker.enqueueNow(context)
@@ -70,6 +71,10 @@ private fun SignedInRoot() {
                 onEdit = { editTripId = id }
             )
         }
+        showStorage -> {
+            BackHandler { showStorage = false }
+            StorageScreen(onBack = { showStorage = false })
+        }
         showTrash -> {
             BackHandler { showTrash = false }
             TrashScreen(onBack = { showTrash = false })
@@ -89,7 +94,10 @@ private fun SignedInRoot() {
                     0 -> MainScreen()
                     1 -> TripListScreen(onOpen = { detailTripId = it })
                     2 -> SummaryScreen()
-                    else -> SettingsScreen(onOpenTrash = { showTrash = true })
+                    else -> SettingsScreen(
+                        onOpenTrash = { showTrash = true },
+                        onOpenStorage = { showStorage = true }
+                    )
                 }
             }
         }

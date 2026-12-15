@@ -47,9 +47,14 @@ class TrackingService : Service() {
     private lateinit var db: BaljachwiDatabase
     private lateinit var nm: NotificationManager
 
-    @Volatile private var tripId: String? = null
-    @Volatile private var segment = 0
-    @Volatile private var lastSyncRequestAt = 0L
+    @Volatile
+    private var tripId: String? = null
+
+    @Volatile
+    private var segment = 0
+
+    @Volatile
+    private var lastSyncRequestAt = 0L
     private var isTracking = false // 이 서비스가 기록 세션을 가지고 있음
     private var paused = false
 
@@ -116,14 +121,21 @@ class TrackingService : Service() {
      * resumeOnly = true : 진행 중이던 기록이 있고 너무 오래되지 않았을 때만 이어서 기록함.
      * unpause = true    : 일시정지 상태였다면 풀고 기록 재개. false면 일시정지 상태를 그대로 유지.
      */
-    private fun startTracking(resumeOnly: Boolean, unpause: Boolean, activity: ActivityType? = null) {
+    private fun startTracking(
+        resumeOnly: Boolean,
+        unpause: Boolean,
+        activity: ActivityType? = null
+    ) {
         val initialPaused = if (isTracking) paused else (!unpause && TrackingPrefs.isPaused(this))
 
         // 시작 후 5초 안에 startForeground를 호출해야 해서 가장 먼저 실행
         try {
             ServiceCompat.startForeground(
                 this, NOTIFICATION_ID,
-                buildNotification(if (initialPaused) TEXT_PAUSED else TEXT_RECORDING, initialPaused),
+                buildNotification(
+                    if (initialPaused) TEXT_PAUSED else TEXT_RECORDING,
+                    initialPaused
+                ),
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
             )
         } catch (e: Exception) {
@@ -159,6 +171,7 @@ class TrackingService : Service() {
                 if (now - last > STALE_MILLIS) {
                     db.tripDao().update(trip.copy(endedAt = last, isSynced = false))
                     SyncWorker.enqueueNow(applicationContext)
+                    WidgetUpdater.refresh(applicationContext)
                     TrackingPrefs.setPaused(this@TrackingService, false)
                     paused = false
                     trip = null
@@ -182,6 +195,7 @@ class TrackingService : Service() {
                 paused = false
             }
             tripId = trip.id
+            WidgetUpdater.refresh(applicationContext)
 
             if (unpause) TrackingPrefs.setPaused(this@TrackingService, false)
             if (paused) {
@@ -224,6 +238,7 @@ class TrackingService : Service() {
         paused = true
         TrackingPrefs.setPaused(this, true)
         nm.notify(NOTIFICATION_ID, buildNotification(TEXT_PAUSED, paused = true))
+        WidgetUpdater.refresh(applicationContext)
     }
 
     private suspend fun continueFromPause() {
@@ -231,6 +246,7 @@ class TrackingService : Service() {
         paused = false
         TrackingPrefs.setPaused(this, false)
         nm.notify(NOTIFICATION_ID, buildNotification(TEXT_RECORDING, paused = false))
+        WidgetUpdater.refresh(applicationContext)
         beginUpdates(id)
     }
 
@@ -244,6 +260,7 @@ class TrackingService : Service() {
             db.tripDao().getActiveTrip()?.let {
                 db.tripDao().update(it.copy(endedAt = System.currentTimeMillis(), isSynced = false))
                 StatsBackfill.run(db)
+                WidgetUpdater.refresh(applicationContext)
             }
             SyncWorker.enqueueNow(applicationContext)
             tripId = null
@@ -301,7 +318,11 @@ class TrackingService : Service() {
             NotificationChannel(CHANNEL_ID, "위치 기록", NotificationManager.IMPORTANCE_LOW)
         )
         nm.createNotificationChannel(
-            NotificationChannel(INTERRUPTED_CHANNEL_ID, "기록 중단 알림", NotificationManager.IMPORTANCE_HIGH)
+            NotificationChannel(
+                INTERRUPTED_CHANNEL_ID,
+                "기록 중단 알림",
+                NotificationManager.IMPORTANCE_HIGH
+            )
         )
     }
 

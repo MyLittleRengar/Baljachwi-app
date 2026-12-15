@@ -28,7 +28,12 @@ object TripEditor {
     // ---- 실제 적용 ----
 
     /** 기록의 점을 kept로 통째로 바꾸고, 서버에서도 점을 지우고 다시 올리도록 예약 */
-    suspend fun applyPoints(context: Context, tripId: String, kept: List<TrackPoint>) {
+    suspend fun applyPoints(
+        context: Context,
+        tripId: String,
+        kept: List<TrackPoint>,
+        adjustTimes: Boolean = true
+    ) {
         require(kept.size >= 2) { "남는 점이 2개 이상이어야 해요" }
         val db = BaljachwiDatabase.get(context)
         db.withTransaction {
@@ -36,11 +41,16 @@ object TripEditor {
             db.trackPointDao().deleteByTrip(tripId)
             db.trackPointDao().insertAll(kept.map { it.copy(id = 0, tripId = tripId, isSynced = false) })
             db.pendingDeletionDao().insert(PendingDeletion(type = PendingDeletion.POINTS, targetId = tripId))
-            db.tripDao().updateTimes(
-                id = tripId,
-                startedAt = kept.first().recordedAt,
-                endedAt = kept.last().recordedAt.coerceAtLeast(trip.startedAt)
-            )
+            if (adjustTimes) {
+                db.tripDao().updateTimes(
+                    id = tripId,
+                    startedAt = kept.first().recordedAt,
+                    endedAt = kept.last().recordedAt.coerceAtLeast(trip.startedAt)
+                )
+            } else {
+                // 점만 줄이는 경우: 기록의 시작·종료 시각은 그대로 두고 통계만 다시 계산
+                db.tripDao().clearStats(tripId)
+            }
         }
         SyncWorker.enqueueNow(context)
     }

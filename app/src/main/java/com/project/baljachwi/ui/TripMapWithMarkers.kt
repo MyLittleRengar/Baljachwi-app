@@ -46,29 +46,40 @@ fun TripMapWithMarkers(
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { /* 권한을 받으면 rememberMyLocation이 알아서 위치를 받기 시작함 */ }
+    val online by rememberIsOnline()
 
     Box(modifier) {
-        TripMap(
-            tripId = tripId,
-            points = points,
-            markers = markers,
-            modifier = Modifier.fillMaxSize(),
-            fitAll = fitAll,
-            myLocation = if (showMyLocation) myLocation else null,
-            recenterTick = recenterTick,
-            onMapClick = { pos -> if (markerMode && tripId != null) pending = pos },
-            onMapLongClick = { pos -> if (tripId != null) pending = pos },
-            onMarkerClick = { id -> if (markers.any { it.id == id }) editingId = id }
-        )
+        if (online) {
+            TripMap(
+                tripId = tripId,
+                points = points,
+                markers = markers,
+                modifier = Modifier.fillMaxSize(),
+                fitAll = fitAll,
+                myLocation = if (showMyLocation) myLocation else null,
+                recenterTick = recenterTick,
+                onMapClick = { pos -> if (markerMode && tripId != null) pending = pos },
+                onMapLongClick = { pos -> if (tripId != null) pending = pos },
+                onMarkerClick = { id -> if (markers.any { it.id == id }) editingId = id }
+            )
+        } else {
+            OfflinePreview(
+                points = points,
+                markers = markers,
+                myLocation = if (showMyLocation) myLocation else null,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
 
-        if (tripId != null) {
+        // 마커를 찍거나 지도를 옮기는 버튼은 지도가 있을 때만
+        if (online && tripId != null) {
             Button(
                 onClick = { markerMode = !markerMode },
                 modifier = Modifier.align(Alignment.TopEnd).padding(12.dp)
             ) { Text(if (markerMode) "지도를 탭하세요 (취소)" else "마커 찍기") }
         }
 
-        if (showMyLocation) {
+        if (online && showMyLocation) {
             FilledTonalButton(
                 onClick = {
                     if (hasLocationPermission(context)) {
