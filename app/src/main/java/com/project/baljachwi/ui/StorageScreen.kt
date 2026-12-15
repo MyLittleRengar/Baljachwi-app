@@ -208,7 +208,7 @@ fun StorageScreen(onBack: () -> Unit) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("백업", style = MaterialTheme.typography.titleMedium)
                 Text(
-                    "기록마다 GPX 파일 하나씩 ZIP으로 묶어요. 다른 지도 앱에서도 열 수 있고, 발자취의 '가져오기'로 다시 불러올 수 있어요.",
+                    "기록마다 GPX 파일 하나씩 ZIP으로 묶어요. 다른 지도 앱에서도 열 수 있어요. 발자취로 다시 불러오려면 ZIP을 풀어 GPX 파일을 하나씩 '가져오기'로 열어 주세요.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
