@@ -30,9 +30,9 @@
 | 탭 | 기능 |
 | --- | --- |
 | 📍 **기록** | 가장 최근 기록의 경로·마커 지도, 내 위치 표시, 활동 유형 선택 후 기록 시작·일시정지·재개·종료, 기록 중 점 개수와 마지막 위치 기록 시각, 배터리 최적화 안내 카드 |
-| 🗂️ **목록** | 기록 이름 검색, 목록·달력 보기, 정렬(최신순·오래된순·거리순·시간순), 활동 유형·기간(최근 7일 / 이번 달 / 올해) 필터, 개수·총 거리 합계, GPX·KML·CSV 가져오기 |
+| 🗂️ **목록** | 기록 이름 검색, 목록·달력 보기, 정렬(최신순·오래된순·거리순·시간순), 활동 유형·기간(최근 7일 / 이번 달 / 올해) 필터, 개수·총 거리 합계, GPX·KML·CSV 가져오기, 웹 백업(JSON) 복원 |
 | 📊 **요약** | 월간·연간 기록 횟수, 총 거리·시간·이동 시간, 평균 속도, 회당 거리, 일별·월별 거리 막대 그래프, 활동 유형별 표, 가장 멀리 간 기록·가장 오래 걸린 기록 |
-| ⚙️ **설정** | 기본 활동 유형, 기록 간격, 위치 정확도 기준, 거리 단위(km / mi), 휴지통, 계정·동기화·로그아웃 |
+| ⚙️ **설정** | 기본 활동 유형, 기록 간격, 위치 정확도 기준, 거리 단위(km / mi), 앱 잠금, 빠른 실행(타일·위젯) 안내, 저장 공간·백업, 휴지통, 계정·동기화·로그아웃 |
 
 ### 기록 상세
 
@@ -60,6 +60,23 @@
 
 - GPX(트랙·웨이포인트), KML(구글 어스의 `gx:Track` 포함), CSV(`latitude`/`lat`, `longitude`/`lon`/`lng` 열 필요) 파일을 새 기록으로 가져옵니다.
 - 시간이 없는 점은 5초 간격으로 채우고, 파일의 활동 유형 이름(run, bike, walk, car 등)을 앱의 활동 유형으로 맞춥니다.
+- 발자취 웹의 '전체 내보내기' JSON 파일을 고르면 백업으로 인식해 기록을 복원합니다. 이미 있는 기록은 건너뜁니다.
+
+### 저장 공간·백업
+
+설정 → 저장 공간 · 백업 화면에서 관리합니다.
+
+| 기능 | 내용 |
+| --- | --- |
+| 사용 현황 | 기록 개수, 점 개수, 기기 데이터베이스 크기 |
+| 점 줄이기 | 30일 / 90일 / 180일 / 1년 이전 기록의 점을 허용 오차 5 / 10 / 20m로 단순화. 점이 10% 넘게 줄어드는 기록만 대상이며, 미리 계산으로 감소량을 확인한 뒤 실행. 되돌릴 수 없고 서버에도 반영되며 거리가 1% 안팎으로 달라질 수 있음 |
+| ZIP으로 저장 | 기록마다 GPX 파일 하나씩 묶은 ZIP 파일로 내보내기 |
+| 자동 백업 | 고른 폴더에 7일마다 ZIP 백업, 최근 4개만 보관. 지금 백업, 폴더 바꾸기, 끄기 |
+
+### 빠른 실행
+
+- 빠른 설정 타일 '발자취 기록': 알림창에서 기록 시작·종료, 기록 중 / 일시정지 중 상태 표시
+- 홈 화면 위젯(Glance): 대기 중이면 기록 시작과 지난 기록 거리, 기록 중이면 시작 시각·활동 유형과 일시정지·재개·종료 버튼
 
 ### 휴지통
 
@@ -94,6 +111,8 @@
 - 공유 링크를 만들 때 집·직장 위치 노출 주의 안내와 프라이버시 구역 설정
 - 끝난 기록의 거리·이동 시간은 기기에서 한 번 계산해 저장하고, 목록·요약에서 재사용
 - 시스템 설정에 따른 라이트·다크 테마
+- 앱 잠금: 지문·얼굴 또는 기기 PIN·패턴으로 확인, 잠그는 시점(나갈 때마다 / 1분 뒤 / 5분 뒤) 선택. 켜면 최근 앱 화면 가림과 스크린샷 차단, 잠겨 있어도 기록은 계속됨
+- 오프라인이면 지도 대신 경로 모양만 그려서 보여줌
 
 ## 기술 스택
 
@@ -105,6 +124,9 @@
 | 위치 | Play Services Location 21.4.0 (Fused Location) |
 | 로컬 DB | Room 2.8.5 (KSP) |
 | 백그라운드 작업 | 포그라운드 서비스, WorkManager 2.10.0 |
+| 위젯 | Jetpack Glance 1.1.1 (App Widget), 빠른 설정 타일 |
+| 앱 잠금 | AndroidX Biometric 1.1.0 |
+| 백업 폴더 | AndroidX DocumentFile 1.0.1 (저장소 접근 프레임워크) |
 | 백엔드 / 인증 | Supabase (supabase-kt 3.9.0: Postgrest, Auth), Ktor OkHttp 3.4.3 |
 | Google 로그인 | Credential Manager 1.5.0, Google ID 1.1.1 |
 | 직렬화 | kotlinx.serialization |
@@ -138,7 +160,12 @@ Baljachwi-app/
 │       │   │   ├── TrackCleaner.kt       # 튄 점 찾기
 │       │   │   ├── TripEditor.kt         # 자르기·구간 삭제·합치기
 │       │   │   ├── TripExporter.kt       # GPX·KML·CSV 만들기
-│       │   │   ├── TripImporter.kt       # GPX·KML·CSV 읽기
+│       │   │   ├── TripImporter.kt       # GPX·KML·CSV 읽기, 웹 백업 JSON 복원
+│       │   │   ├── AppLock.kt            # 앱 잠금 설정·생체 인증
+│       │   │   ├── BackupManager.kt      # ZIP 백업, 백업 폴더 관리
+│       │   │   ├── BackupWorker.kt       # 7일마다 자동 백업
+│       │   │   ├── Simplifier.kt         # 경로 점 단순화
+│       │   │   ├── StorageCleaner.kt     # 오래된 기록 점 줄이기
 │       │   │   └── remote/
 │       │   │       ├── Supabase.kt       # Supabase 클라이언트
 │       │   │       ├── Dtos.kt           # 서버 DTO 변환
@@ -148,7 +175,9 @@ Baljachwi-app/
 │       │   │       └── GoogleSignIn.kt   # Google 로그인
 │       │   ├── tracking/
 │       │   │   ├── TrackingService.kt    # 포그라운드 위치 기록 서비스
-│       │   │   └── TrackingPrefs.kt      # 일시정지 상태 저장
+│       │   │   ├── TrackingPrefs.kt      # 일시정지 상태 저장
+│       │   │   ├── RecordingTileService.kt # 빠른 설정 타일
+│       │   │   └── RecordingWidget.kt    # 홈 화면 위젯
 │       │   └── ui/
 │       │       ├── AppRoot.kt            # 로그인 분기, 하단 탭
 │       │       ├── LoginScreen.kt        # 로그인 화면
@@ -163,6 +192,10 @@ Baljachwi-app/
 │       │       ├── TripMap.kt            # 카카오 지도 (경로·마커·내 위치)
 │       │       ├── TripMapWithMarkers.kt # 마커 찍기·수정 UI
 │       │       ├── SettingsScreen.kt     # 설정 탭
+│       │       ├── StorageScreen.kt      # 저장 공간·백업
+│       │       ├── LockScreen.kt         # 앱 잠금 화면
+│       │       ├── OfflinePreview.kt     # 오프라인 경로 미리보기
+│       │       ├── Connectivity.kt       # 네트워크 연결 상태
 │       │       ├── AccountScreen.kt      # 계정·동기화·로그아웃
 │       │       ├── ShareDialog.kt        # 공유 링크 대화상자
 │       │       ├── BatteryOptimizationCard.kt # 배터리 최적화 안내
@@ -256,5 +289,6 @@ WEB_BASE_URL=https://your-baljachwi-web.vercel.app
 | `POST_NOTIFICATIONS` | 기록 중 알림, 기록 중단 알림 |
 | `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` | 배터리 최적화 해제 요청 |
 | `INTERNET` | 카카오 지도, Supabase 로그인과 동기화 |
+| `ACCESS_NETWORK_STATE` | 오프라인 여부 확인 (지도 대신 경로 미리보기) |
 
 > 앱 화면에서 기록을 시작하는 포그라운드 서비스 방식이라 `ACCESS_BACKGROUND_LOCATION`(항상 허용)은 사용하지 않습니다.
