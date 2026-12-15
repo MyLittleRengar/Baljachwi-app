@@ -38,6 +38,7 @@
 
 - 경로 지도와 거리·시간·이동 시간·평균 속도 요약
 - 이름 변경, 활동 유형 변경, 공유 링크 관리
+- 공유 링크: 만료(무제한 / 1일 / 7일 / 30일), 프라이버시 구역(시작·끝 주변 100m~1km 숨김), 조회수·마지막 조회 시각, 새 링크로 교체(이전 링크 무효), 공유 중지
 - 내보내기: GPX(운동·지도 앱), KML(구글 어스), CSV(엑셀·구글 시트) 파일로 원하는 위치에 저장
 - 기록 편집, 다른 기록과 합치기, 휴지통으로 이동 (기록 중인 기록은 불가)
 - `마커 찍기` 버튼 후 지도 탭, 또는 지도를 길게 눌러 마커 추가
@@ -90,7 +91,7 @@
 - 오프라인에서 지운 기록·마커는 대기열에 두었다가 온라인이 되면 서버에서도 삭제
 - 웹에서 바꾼 이름·활동 유형·마커와 웹에서 지운 기록을 기기에 반영 (아직 올리지 않은 기기 변경은 덮어쓰지 않음)
 - 로그아웃 전 미동기화 항목 수 확인, 기록 중에는 로그아웃 불가
-- 공유 링크를 만들 때 집·직장 위치 노출 주의 안내
+- 공유 링크를 만들 때 집·직장 위치 노출 주의 안내와 프라이버시 구역 설정
 - 끝난 기록의 거리·이동 시간은 기기에서 한 번 계산해 저장하고, 목록·요약에서 재사용
 - 시스템 설정에 따른 라이트·다크 테마
 
@@ -227,13 +228,13 @@ WEB_BASE_URL=https://your-baljachwi-web.vercel.app
 
 | 테이블 | 용도 | 주요 컬럼 |
 | --- | --- | --- |
-| `trips` | 이동 기록(트립) | `id`, `name`, `started_at`, `ended_at`, `activity_type`, `share_token`, `deleted_at`(`0`이면 정상, 값이 있으면 휴지통) |
+| `trips` | 이동 기록(트립) | `id`, `name`, `started_at`, `ended_at`, `activity_type`, `share_token`, `share_expires_at`, `share_privacy_m`, `share_view_count`, `share_last_viewed_at`, `deleted_at`(`0`이면 정상, 값이 있으면 휴지통) |
 | `track_points` | 경로 위치 점 | `trip_id`, `latitude`, `longitude`, `accuracy`, `recorded_at`, `segment` |
 | `place_markers` | 장소 마커 | `id`, `trip_id`, `latitude`, `longitude`, `title`, `memo`, `photo_path`, `created_at` |
 
 | RPC 함수 | 용도 |
 | --- | --- |
-| `set_share_token` | 공유 링크 토큰 만들기·지우기 (`p_trip_id`, `p_enable`) |
+| `set_share` | 공유 링크 켜기·끄기·새 토큰·만료·프라이버시 구역 변경 (`p_trip_id`, `p_enable`, `p_regenerate`, `p_expires_at`, `p_privacy_m`) |
 
 > 스키마 SQL은 저장소에 포함되어 있지 않습니다. 위 표는 코드에서 사용하는 컬럼과 함수 기준입니다. 시각 값은 모두 밀리초 타임스탬프입니다.
 
