@@ -8,12 +8,21 @@ import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -24,22 +33,21 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.project.baljachwi.data.ActivityType
+import com.project.baljachwi.data.AppSettings
 import com.project.baljachwi.data.BaljachwiDatabase
 import com.project.baljachwi.tracking.TrackingPrefs
 import com.project.baljachwi.tracking.TrackingService
+import com.project.baljachwi.ui.theme.PausedAmber
+import com.project.baljachwi.ui.theme.RecordingRed
 import kotlinx.coroutines.flow.flowOf
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.FilterChip
-import com.project.baljachwi.data.ActivityType
-import com.project.baljachwi.data.AppSettings
 
 @Composable
 fun TrackingScreen() {
@@ -94,31 +102,57 @@ fun TrackingScreen() {
 
     val isRecording = activeTrip != null
     val paused = isRecording && pausedPref
+    val cs = MaterialTheme.colorScheme
+    val buttonShape = RoundedCornerShape(16.dp)
 
     Column(
-        modifier = Modifier.fillMaxWidth().padding(16.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Text(
-            text = when {
-                paused -> "일시정지 중"
-                isRecording -> "기록 중"
-                else -> "대기 중"
-            },
-            style = MaterialTheme.typography.headlineMedium
-        )
-        if (isRecording) {
+        // 상태: 점 색으로 한눈에 (대기 = 회색, 기록 중 = 빨강, 일시정지 = 주황)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(
+                Modifier.size(10.dp).clip(CircleShape).background(
+                    when {
+                        paused -> PausedAmber
+                        isRecording -> RecordingRed
+                        else -> cs.outline
+                    }
+                )
+            )
             Text(
-                text = "${activeTrip?.name}\n${ActivityType.fromKey(activeTrip?.activityType).label} · 기록된 점 ${pointCount}개",
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(top = 8.dp)
+                text = when {
+                    paused -> "일시정지 중"
+                    isRecording -> "기록 중"
+                    else -> "대기 중"
+                },
+                style = MaterialTheme.typography.titleMedium
             )
         }
 
-        if (!isRecording) {
+        if (isRecording) {
+            Text(
+                "${activeTrip?.name} · ${ActivityType.fromKey(activeTrip?.activityType).label} · 점 ${pointCount}개",
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedButton(
+                    onClick = {
+                        if (paused) TrackingService.unpause(context) else TrackingService.pause(context)
+                    },
+                    modifier = Modifier.weight(1f).height(52.dp),
+                    shape = buttonShape
+                ) { Text(if (paused) "재개" else "일시정지") }
+                Button(
+                    onClick = { TrackingService.stop(context) },
+                    modifier = Modifier.weight(1f).height(52.dp),
+                    shape = buttonShape
+                ) { Text("기록 종료") }
+            }
+        } else {
             Row(
-                modifier = Modifier.padding(top = 16.dp).horizontalScroll(rememberScrollState()),
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 ActivityType.entries.forEach { type ->
@@ -129,18 +163,8 @@ fun TrackingScreen() {
                     )
                 }
             }
-        }
-        Row(
-            modifier = Modifier.padding(top = 24.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            if (isRecording) {
-                OutlinedButton(onClick = {
-                    if (paused) TrackingService.unpause(context) else TrackingService.pause(context)
-                }) { Text(if (paused) "재개" else "일시정지") }
-                Button(onClick = { TrackingService.stop(context) }) { Text("기록 종료") }
-            } else {
-                Button(onClick = {
+            Button(
+                onClick = {
                     if (!locationGranted) {
                         locationLauncher.launch(
                             arrayOf(
@@ -151,18 +175,19 @@ fun TrackingScreen() {
                     } else {
                         beginTracking()
                     }
-                }) { Text("기록 시작") }
-            }
+                },
+                modifier = Modifier.fillMaxWidth().height(52.dp),
+                shape = buttonShape
+            ) { Text("기록 시작") }
         }
 
         if (showSettingsHint) {
             Text(
-                text = "정확한 위치 권한이 필요해요. 설정에서 '정확한 위치'를 허용해 주세요.",
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(top = 24.dp)
+                "정확한 위치 권한이 필요해요. 설정에서 '정확한 위치'를 허용해 주세요.",
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.error
             )
             OutlinedButton(
-                modifier = Modifier.padding(top = 8.dp),
                 onClick = {
                     context.startActivity(
                         Intent(

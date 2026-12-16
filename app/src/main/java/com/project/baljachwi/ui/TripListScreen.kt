@@ -16,7 +16,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -52,6 +51,17 @@ import androidx.compose.material3.AssistChip
 import androidx.compose.runtime.rememberCoroutineScope
 import com.project.baljachwi.data.TripImporter
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import com.project.baljachwi.ui.theme.activityColor
 
 enum class SortMode(val label: String) {
     NEWEST("최신순"), OLDEST("오래된순"), DISTANCE("거리 긴 순"), DURATION("시간 긴 순")
@@ -144,12 +154,20 @@ fun TripListScreen(onOpen: (String) -> Unit) {
     }
 
     Column(Modifier.fillMaxSize()) {
-        OutlinedTextField(
+        TextField(
             value = query,
             onValueChange = { query = it },
             placeholder = { Text("기록 이름 검색") },
             singleLine = true,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)
+            shape = RoundedCornerShape(14.dp),
+            colors = TextFieldDefaults.colors(
+                focusedContainerColor = MaterialTheme.colorScheme.surface,
+                unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                focusedIndicatorColor = Color.Transparent,
+                unfocusedIndicatorColor = Color.Transparent,
+                disabledIndicatorColor = Color.Transparent
+            ),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
         )
 
         Row(
@@ -268,11 +286,18 @@ private fun TripRow(db: BaljachwiDatabase, trip: Trip, onOpen: (String) -> Unit)
 
     ListItem(
         modifier = Modifier.clickable { onOpen(trip.id) },
-        headlineContent = { Text(trip.name) },
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        leadingContent = {
+            Box(
+                Modifier.size(10.dp).clip(CircleShape).background(activityColor(trip.activityType))
+            )
+        },
+        headlineContent = { Text(trip.name, fontWeight = FontWeight.SemiBold) },
         supportingContent = {
             Text(
                 "${ActivityType.fromKey(trip.activityType).label} · ${formatDate(trip.startedAt)} · " +
-                        "${formatDuration(trip)} · $distanceText"
+                        "${formatDuration(trip)} · $distanceText",
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     )

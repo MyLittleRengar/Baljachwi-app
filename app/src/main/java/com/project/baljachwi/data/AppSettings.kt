@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.content.edit
 
 /** 이 기기에만 저장되는 설정. 값이 바뀌면 화면이 자동으로 다시 그려져요. */
 object AppSettings {
@@ -18,6 +19,8 @@ object AppSettings {
         private set
     var intervalMode by mutableStateOf(IntervalMode.NORMAL)
         private set
+    var weeklyGoalKm by mutableIntStateOf(20)
+        private set
 
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
@@ -28,25 +31,31 @@ object AppSettings {
         defaultActivity = ActivityType.fromKey(p.getString("default_activity", ActivityType.WALK.key))
         accuracyMeters = p.getInt("accuracy_m", 50)
         intervalMode = IntervalMode.fromKey(p.getString("interval_mode", IntervalMode.NORMAL.key))
+        weeklyGoalKm = p.getInt("weekly_goal_km", 20)
     }
 
     fun setUseMiles(context: Context, value: Boolean) {
         useMiles = value
-        prefs(context).edit().putBoolean("use_miles", value).apply()
+        prefs(context).edit { putBoolean("use_miles", value) }
     }
 
     fun setDefaultActivity(context: Context, value: ActivityType) {
         defaultActivity = value
-        prefs(context).edit().putString("default_activity", value.key).apply()
+        prefs(context).edit { putString("default_activity", value.key) }
     }
 
     fun setAccuracyMeters(context: Context, value: Int) {
         accuracyMeters = value
-        prefs(context).edit().putInt("accuracy_m", value).apply()
+        prefs(context).edit { putInt("accuracy_m", value) }
     }
 
     fun setIntervalMode(context: Context, value: IntervalMode) {
         intervalMode = value
-        prefs(context).edit().putString("interval_mode", value.key).apply()
+        prefs(context).edit { putString("interval_mode", value.key) }
+    }
+
+    fun setWeeklyGoalKm(context: Context, value: Int) {
+        weeklyGoalKm = value
+        prefs(context).edit { putInt("weekly_goal_km", value) }
     }
 }

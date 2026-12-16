@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -39,12 +38,12 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
+import kotlin.time.Duration.Companion.milliseconds
 
 private enum class EditMode(val label: String) {
     TRIM("앞뒤 자르기"), DELETE_RANGE("구간 삭제")
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TripEditScreen(tripId: String, onBack: () -> Unit) {
     val context = LocalContext.current
@@ -64,7 +63,7 @@ fun TripEditScreen(tripId: String, onBack: () -> Unit) {
     var committed by remember(points.size) { mutableStateOf(0f..last.toFloat()) }
     // 슬라이더를 움직이는 동안은 지도를 다시 그리지 않고, 멈추면 반영
     LaunchedEffect(range) {
-        delay(200)
+        delay(200.milliseconds)
         committed = range
     }
 
@@ -197,7 +196,7 @@ fun TripEditScreen(tripId: String, onBack: () -> Unit) {
                             outliers = emptySet()
                             reload()
                             Toast.makeText(context, "적용했어요", Toast.LENGTH_SHORT).show()
-                        } catch (e: Exception) {
+                        } catch (_: Exception) {
                             Toast.makeText(context, "적용하지 못했어요", Toast.LENGTH_SHORT).show()
                         }
                         busy = false

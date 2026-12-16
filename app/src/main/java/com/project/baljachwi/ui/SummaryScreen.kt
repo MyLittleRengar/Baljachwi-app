@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -38,6 +37,9 @@ import com.project.baljachwi.data.Summary
 import com.project.baljachwi.data.SummaryCalc
 import com.project.baljachwi.data.SummaryMode
 import java.time.LocalDate
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 
 @Composable
 fun SummaryScreen() {
@@ -99,16 +101,31 @@ fun SummaryScreen() {
 
 @Composable
 private fun SummaryBody(s: Summary, mode: SummaryMode) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        StatCard("기록", "${s.count}회", Modifier.weight(1f))
-        StatCard("총 거리", formatDistance(s.distanceM), Modifier.weight(1f))
-        StatCard("총 시간", formatElapsed(s.elapsedMs), Modifier.weight(1f))
+    val [heroNum, heroUnit] = splitDistance(s.distanceM)
+    Column {
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(heroNum, style = MaterialTheme.typography.displayMedium)
+            Text(
+                heroUnit,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 6.dp, bottom = 8.dp)
+            )
+        }
+        Text("총 이동 거리", color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        StatCard("이동 시간", formatElapsed(s.movingMs), Modifier.weight(1f))
-        StatCard("평균 속도", formatSpeed(s.avgSpeedKmh), Modifier.weight(1f))
-        StatCard("회당 거리", formatDistance(s.distanceM / s.count), Modifier.weight(1f))
+    HorizontalDivider()
+    Row(Modifier.fillMaxWidth()) {
+        Metric("기록", "${s.count}회", Modifier.weight(1f))
+        Metric("총 시간", formatElapsed(s.elapsedMs), Modifier.weight(1f))
+        Metric("이동 시간", formatElapsed(s.movingMs), Modifier.weight(1f))
     }
+    Row(Modifier.fillMaxWidth()) {
+        Metric("평균 속도", formatSpeed(s.avgSpeedKmh), Modifier.weight(1f))
+        Metric("회당 거리", formatDistance(s.distanceM / s.count), Modifier.weight(1f))
+        Spacer(Modifier.weight(1f))
+    }
+    HorizontalDivider()
 
     // 거리 막대 그래프
     Text(
@@ -130,7 +147,11 @@ private fun SummaryBody(s: Summary, mode: SummaryMode) {
                         Modifier
                             .fillMaxWidth()
                             .fillMaxHeight((b.distanceM / max).toFloat().coerceIn(0.02f, 1f))
-                            .background(MaterialTheme.colorScheme.primary)
+                            .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
+                            .background(
+                                if (b.distanceM == max) MaterialTheme.colorScheme.tertiary
+                                else MaterialTheme.colorScheme.tertiary.copy(alpha = 0.3f)
+                            )
                     )
                 }
             }
@@ -138,7 +159,7 @@ private fun SummaryBody(s: Summary, mode: SummaryMode) {
     }
     Row(Modifier.fillMaxWidth()) {
         s.buckets.forEachIndexed { i, b ->
-            val show = if (mode == SummaryMode.MONTH) (i == 0 || (i + 1) % 5 == 0) else true
+            val show = mode != SummaryMode.MONTH || (i == 0 || (i + 1) % 5 == 0)
             Text(
                 if (show) b.label else "",
                 modifier = Modifier.weight(1f),
@@ -189,18 +210,9 @@ private fun SummaryBody(s: Summary, mode: SummaryMode) {
 }
 
 @Composable
-private fun StatCard(label: String, value: String, modifier: Modifier = Modifier) {
-    Card(modifier) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Text(value, style = MaterialTheme.typography.titleSmall, maxLines = 1)
-            Text(
-                label,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
+private fun Metric(label: String, value: String, modifier: Modifier = Modifier) {
+    Column(modifier) {
+        Text(value, style = MaterialTheme.typography.titleMedium)
+        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

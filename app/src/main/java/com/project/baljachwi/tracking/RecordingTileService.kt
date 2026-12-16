@@ -73,7 +73,7 @@ class RecordingTileService : TileService() {
                     !hasLocationPermission(app) -> openApp()
                     else -> TrackingService.start(app)
                 }
-            } catch (e: Exception) {
+            } catch (_: Exception) {
                 // 시스템이 백그라운드 시작을 막은 경우: 앱을 열어서 직접 시작하게 함
                 openApp()
             }

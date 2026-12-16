@@ -47,7 +47,6 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StorageScreen(onBack: () -> Unit) {
     val context = LocalContext.current
@@ -153,7 +152,7 @@ fun StorageScreen(onBack: () -> Unit) {
                 )
                 Text("대상", style = MaterialTheme.typography.labelMedium)
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(30 to "30일 이전", 90 to "90일 이전", 180 to "180일 이전", 365 to "1년 이전").forEach { (d, label) ->
+                    listOf(30 to "30일 이전", 90 to "90일 이전", 180 to "180일 이전", 365 to "1년 이전").forEach { [d, label] ->
                         FilterChip(
                             selected = ageDays == d,
                             onClick = { ageDays = d; plan = null },

@@ -76,7 +76,7 @@ fun MonthCalendar(
                                     .fillMaxSize()
                                     .clip(CircleShape)
                                     .background(
-                                        if (isSelected) MaterialTheme.colorScheme.primaryContainer
+                                        if (isSelected) MaterialTheme.colorScheme.tertiaryContainer
                                         else Color.Transparent
                                     )
                                     .clickable { onSelect(if (isSelected) null else date) },
@@ -89,7 +89,7 @@ fun MonthCalendar(
                                     fontWeight = if (n > 0) FontWeight.Bold else FontWeight.Normal
                                 )
                                 if (n > 0) {
-                                    Text("●", fontSize = 8.sp, color = MaterialTheme.colorScheme.primary)
+                                    Text("●", fontSize = 8.sp, color = MaterialTheme.colorScheme.tertiary)
                                 }
                             }
                         }

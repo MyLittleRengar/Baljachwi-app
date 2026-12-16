@@ -26,6 +26,17 @@ import com.project.baljachwi.data.remote.Supabase
 import com.project.baljachwi.data.remote.SyncWorker
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.status.SessionStatus
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.runtime.remember
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.dp
+import com.project.baljachwi.R
+import com.project.baljachwi.tracking.TrackingService
+import kotlinx.coroutines.flow.map
 
 @Composable
 fun AppRoot() {
@@ -56,6 +67,13 @@ private fun SignedInRoot() {
         StatsBackfill.run(BaljachwiDatabase.get(context))
     }
 
+    val activeId by remember {
+        BaljachwiDatabase.get(context).tripDao().observeActiveTrip().map { it?.id }
+    }.collectAsStateWithLifecycle(initialValue = null)
+    LaunchedEffect(activeId) {
+        if (activeId != null && hasLocationPermission(context)) TrackingService.resume(context)
+    }
+
     val editId = detailTripId?.let { editTripId }
     val id = detailTripId
     when {
@@ -81,19 +99,39 @@ private fun SignedInRoot() {
         }
         else -> Scaffold(
             bottomBar = {
-                NavigationBar {
-                    NavigationBarItem(selected = tab == 0, onClick = { tab = 0 }, icon = {}, label = { Text("기록") })
-                    NavigationBarItem(selected = tab == 1, onClick = { tab = 1 }, icon = {}, label = { Text("목록") })
-                    NavigationBarItem(selected = tab == 2, onClick = { tab = 2 }, icon = {}, label = { Text("요약") })
-                    NavigationBarItem(selected = tab == 3, onClick = { tab = 3 }, icon = {}, label = { Text("설정") })
+                val cs = MaterialTheme.colorScheme
+                Column {
+                    HorizontalDivider(color = cs.outlineVariant)
+                    NavigationBar(containerColor = cs.surface, tonalElevation = 0.dp) {
+                        TABS.forEachIndexed { i, t ->
+                            NavigationBarItem(
+                                selected = tab == i,
+                                onClick = { tab = i },
+                                icon = { Icon(painterResource(t.icon), contentDescription = null) },
+                                label = { Text(t.label) },
+                                colors = NavigationBarItemDefaults.colors(
+                                    selectedIconColor = cs.tertiary,
+                                    selectedTextColor = cs.tertiary,
+                                    indicatorColor = cs.tertiaryContainer,
+                                    unselectedIconColor = cs.onSurfaceVariant,
+                                    unselectedTextColor = cs.onSurfaceVariant
+                                )
+                            )
+                        }
+                    }
                 }
             }
         ) { padding ->
             Box(Modifier.padding(padding)) {
                 when (tab) {
-                    0 -> MainScreen()
-                    1 -> TripListScreen(onOpen = { detailTripId = it })
-                    2 -> SummaryScreen()
+                    0 -> HomeScreen(
+                        onGoRecord = { tab = 1 },
+                        onOpenList = { tab = 2 },
+                        onOpenTrip = { detailTripId = it }
+                    )
+                    1 -> MainScreen()
+                    2 -> TripListScreen(onOpen = { detailTripId = it })
+                    3 -> SummaryScreen()
                     else -> SettingsScreen(
                         onOpenTrash = { showTrash = true },
                         onOpenStorage = { showStorage = true }
@@ -103,3 +141,13 @@ private fun SignedInRoot() {
         }
     }
 }
+
+private data class TabItem(val label: String, val icon: Int)
+
+private val TABS = listOf(
+    TabItem("홈", R.drawable.ic_tab_home),
+    TabItem("기록", R.drawable.ic_tab_record),
+    TabItem("목록", R.drawable.ic_tab_list),
+    TabItem("요약", R.drawable.ic_tab_summary),
+    TabItem("설정", R.drawable.ic_tab_settings)
+)

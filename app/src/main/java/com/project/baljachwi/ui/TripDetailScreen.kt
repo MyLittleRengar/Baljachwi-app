@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -42,8 +41,10 @@ import com.project.baljachwi.data.TripEditor
 import com.project.baljachwi.data.TripExporter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.ui.draw.clip
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TripDetailScreen(tripId: String, onBack: () -> Unit, onEdit: () -> Unit) {
     val context = LocalContext.current
@@ -79,7 +80,7 @@ fun TripDetailScreen(tripId: String, onBack: () -> Unit, onEdit: () -> Unit) {
                     val text = TripExporter.build(format, t, points, markers)
                     context.contentResolver.openOutputStream(uri)?.use { it.write(text.toByteArray(Charsets.UTF_8)) }
                     true
-                } catch (e: Exception) {
+                } catch (_: Exception) {
                     false
                 }
             }
@@ -102,6 +103,7 @@ fun TripDetailScreen(tripId: String, onBack: () -> Unit, onEdit: () -> Unit) {
             TopAppBar(
                 title = { Text(trip?.name ?: "") },
                 navigationIcon = { TextButton(onClick = onBack) { Text("← 목록") } },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
                 actions = {
                     Box {
                         TextButton(onClick = { menuOpen = true }) { Text("메뉴") }
@@ -158,6 +160,7 @@ fun TripDetailScreen(tripId: String, onBack: () -> Unit, onEdit: () -> Unit) {
                 modifier = Modifier
                     .weight(2f)
                     .fillMaxWidth()
+                    .clip(RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp)),
             )
             stats?.let { StatsRow(it) }
             trip?.let {

@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
+import androidx.core.content.edit
 
 /** 앱 잠금 설정과 잠금 상태. 지문/얼굴 또는 기기의 PIN·패턴으로 해제 */
 object AppLock {
@@ -39,12 +40,12 @@ object AppLock {
     fun setEnabled(context: Context, value: Boolean) {
         enabled = value
         if (!value) locked = false
-        prefs(context).edit().putBoolean("enabled", value).apply()
+        prefs(context).edit { putBoolean("enabled", value) }
     }
 
     fun setTimeout(context: Context, sec: Int) {
         timeoutSec = sec
-        prefs(context).edit().putInt("timeout_sec", sec).apply()
+        prefs(context).edit { putInt("timeout_sec", sec) }
     }
 
     fun onStopped() {

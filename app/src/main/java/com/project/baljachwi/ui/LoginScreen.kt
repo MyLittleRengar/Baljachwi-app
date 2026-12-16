@@ -69,9 +69,9 @@ fun LoginScreen() {
             error = null
             try {
                 GoogleSignIn.signIn(context)
-            } catch (ex: GetCredentialCancellationException) {
+            } catch (_: GetCredentialCancellationException) {
                 // 사용자가 직접 닫은 경우: 메시지 없이 넘어감
-            } catch (ex: NoCredentialException) {
+            } catch (_: NoCredentialException) {
                 error = "이 기기에 로그인할 구글 계정이 없어요. 설정에서 구글 계정을 추가해 주세요."
             } catch (ex: Exception) {
                 error = ex.message ?: "구글 로그인에 실패했어요"

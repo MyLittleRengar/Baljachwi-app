@@ -59,6 +59,18 @@ fun SettingsScreen(onOpenTrash: () -> Unit, onOpenStorage: () -> Unit) {
         }
 
         SettingGroup(
+            title = "주간 목표",
+            description = "홈 화면의 '이번 주' 진행률에 쓰여요. 월요일부터 일요일까지 합산해요."
+        ) {
+            ChipGroup(
+                options = listOf(10, 20, 30, 50, 100),
+                selected = AppSettings.weeklyGoalKm,
+                label = { "${it}km" },
+                onSelect = { AppSettings.setWeeklyGoalKm(context, it) }
+            )
+        }
+
+        SettingGroup(
             title = "기록 간격",
             description = "촘촘하게는 선이 더 매끄럽지만 배터리를 더 써요. 절약은 반대예요. " +
                     "활동 유형별 기본값은 걷기 5초/10m, 달리기 3초/10m, 자전거 5초/20m, 자동차 10초/50m이고, " +

@@ -3,7 +3,6 @@ package com.project.baljachwi.ui
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.os.PowerManager
 import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
@@ -27,6 +26,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.core.net.toUri
+import androidx.core.content.edit
 
 private fun isIgnoringBatteryOptimizations(context: Context): Boolean =
     context.getSystemService(PowerManager::class.java)
@@ -38,10 +39,10 @@ private fun requestIgnoreBatteryOptimizations(context: Context) {
         context.startActivity(
             Intent(
                 Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-                Uri.parse("package:${context.packageName}")
+                "package:${context.packageName}".toUri()
             )
         )
-    } catch (e: Exception) {
+    } catch (_: Exception) {
         try {
             context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
         } catch (_: Exception) {
@@ -75,12 +76,12 @@ fun BatteryOptimizationCard() {
                 Button(onClick = { requestIgnoreBatteryOptimizations(context) }) { Text("설정하기") }
                 OutlinedButton(onClick = {
                     context.startActivity(
-                        Intent(Intent.ACTION_VIEW, Uri.parse("https://dontkillmyapp.com/"))
+                        Intent(Intent.ACTION_VIEW, "https://dontkillmyapp.com/".toUri())
                     )
                 }) { Text("제조사별 안내") }
             }
             TextButton(onClick = {
-                prefs.edit().putBoolean("battery_dismissed", true).apply()
+                prefs.edit { putBoolean("battery_dismissed", true) }
                 dismissed = true
             }) { Text("다시 보지 않기") }
         }

@@ -10,12 +10,12 @@ object StatsBackfill {
     private val mutex = Mutex()
 
     suspend fun run(db: BaljachwiDatabase) = mutex.withLock {
-        for (trip in db.tripDao().getWithoutStats()) {
-            val points = db.trackPointDao().getByTrip(trip.id)
+        for ((id, _, startedAt, endedAt) in db.tripDao().getWithoutStats()) {
+            val points = db.trackPointDao().getByTrip(id)
             val s = withContext(Dispatchers.Default) {
-                TripStats.from(points, trip.startedAt, trip.endedAt)
+                TripStats.from(points, startedAt, endedAt)
             }
-            db.tripDao().setStats(trip.id, s.distanceMeters, s.movingDistanceMeters, s.movingMillis)
+            db.tripDao().setStats(id, s.distanceMeters, s.movingDistanceMeters, s.movingMillis)
         }
     }
 }

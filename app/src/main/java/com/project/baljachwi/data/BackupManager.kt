@@ -13,6 +13,8 @@ import java.util.Date
 import java.util.Locale
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
+import androidx.core.content.edit
+import androidx.core.net.toUri
 
 object BackupManager {
     private const val PREFS = "backup"
@@ -22,13 +24,13 @@ object BackupManager {
 
     private fun prefs(c: Context) = c.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    fun folderUri(c: Context): Uri? = prefs(c).getString(KEY_FOLDER, null)?.let { Uri.parse(it) }
+    fun folderUri(c: Context): Uri? = prefs(c).getString(KEY_FOLDER, null)?.toUri()
 
     fun folderName(c: Context): String? =
         folderUri(c)?.let { DocumentFile.fromTreeUri(c, it)?.name }
 
     fun setFolder(c: Context, uri: Uri) {
-        prefs(c).edit().putString(KEY_FOLDER, uri.toString()).apply()
+        prefs(c).edit { putString(KEY_FOLDER, uri.toString()) }
     }
 
     fun clearFolder(c: Context) {
@@ -40,7 +42,7 @@ object BackupManager {
             } catch (_: Exception) {
             }
         }
-        prefs(c).edit().remove(KEY_FOLDER).apply()
+        prefs(c).edit { remove(KEY_FOLDER) }
     }
 
     fun lastBackupAt(c: Context): Long = prefs(c).getLong(KEY_LAST, 0L)
@@ -92,7 +94,7 @@ object BackupManager {
             .drop(KEEP)
             .forEach { it.delete() }
 
-        prefs(context).edit().putLong(KEY_LAST, System.currentTimeMillis()).apply()
+        prefs(context).edit { putLong(KEY_LAST, System.currentTimeMillis()) }
         count
     }
 }

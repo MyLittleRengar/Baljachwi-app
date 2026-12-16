@@ -35,6 +35,7 @@ import com.kakao.vectormap.route.RouteLineStylesSet
 import com.project.baljachwi.R
 import com.project.baljachwi.data.PlaceMarker
 import com.project.baljachwi.data.TrackPoint
+import androidx.core.graphics.toColorInt
 
 @Composable
 fun TripMap(
@@ -116,18 +117,17 @@ fun TripMap(
         ghostStyles = map.labelManager?.addLabelStyles(
             LabelStyles.from(LabelStyle.from(ghost).setAnchorPoint(0.5f, 0.5f))
         )
-        map.setOnMapClickListener(KakaoMap.OnMapClickListener { _, position, _, _ ->
+        map.setOnMapClickListener { _, position, _, _ ->
             latestOnMapClick(position)
-        })
+        }
         // 마커를 탭하면 true를 돌려줘서, 지도 탭 이벤트(마커 추가)까지 같이 실행되지 않게 함
-        map.setOnLabelClickListener(KakaoMap.OnLabelClickListener { _, _, label ->
+        map.setOnLabelClickListener { _, _, label ->
             latestOnMarkerClick(label.labelId)
             true
-        })
-        map.setOnTerrainLongClickListener(KakaoMap.OnTerrainLongClickListener { _, position, _ ->
+        }
+        map.setOnTerrainLongClickListener { _, position, _ ->
             latestOnMapLongClick(position)
-            true
-        })
+        }
     }
 
     LaunchedEffect(kakaoMap, markerStyles, myStyles, ghostStyles, points, markers, myLocation, ghostPoints) {
@@ -137,7 +137,7 @@ fun TripMap(
         val routeLayer = map.routeLineManager?.layer
         routeLayer?.removeAll()
         val stylesSet = RouteLineStylesSet.from(
-            RouteLineStyles.from(RouteLineStyle.from(14f, Color.parseColor("#1E88E5"), 2f, Color.WHITE))
+            RouteLineStyles.from(RouteLineStyle.from(14f, "#1E88E5".toColorInt(), 2f, Color.WHITE))
         )
         points.groupBy { it.segment }.values.forEach { seg ->
             if (seg.size >= 2) {

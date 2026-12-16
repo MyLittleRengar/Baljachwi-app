@@ -60,17 +60,30 @@ object ShareApi {
     /** 새 링크를 만들거나 켬 */
     suspend fun enable(tripId: String, expiresAt: Long, privacyM: Int): String =
         Supabase.client.postgrest
-            .rpc("set_share", ShareParams(tripId, true, false, expiresAt, privacyM))
+            .rpc("set_share", ShareParams(tripId,
+                enable = true,
+                regenerate = false,
+                expiresAt = expiresAt,
+                privacyM = privacyM
+            ))
             .decodeAs<String>()
 
     /** 만료나 프라이버시 구역만 바꿈 (null은 그대로 유지) */
     suspend fun update(tripId: String, expiresAt: Long?, privacyM: Int?) {
-        Supabase.client.postgrest.rpc("set_share", ShareParams(tripId, true, false, expiresAt, privacyM))
+        Supabase.client.postgrest.rpc("set_share", ShareParams(tripId,
+            enable = true,
+            regenerate = false,
+            expiresAt = expiresAt,
+            privacyM = privacyM
+        ))
     }
 
     /** 새 토큰으로 바꿈 (이전 링크는 무효, 조회수 0) */
     suspend fun regenerate(tripId: String) {
-        Supabase.client.postgrest.rpc("set_share", ShareParams(tripId, true, true))
+        Supabase.client.postgrest.rpc("set_share", ShareParams(tripId,
+            enable = true,
+            regenerate = true
+        ))
     }
 
     suspend fun disable(tripId: String) {

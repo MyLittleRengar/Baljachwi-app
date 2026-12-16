@@ -189,7 +189,7 @@ fun ShareDialog(tripId: String, onDismiss: () -> Unit) {
                     }
                 }
                 message?.takeIf { state != null }?.let {
-                    Text(it, color = MaterialTheme.colorScheme.primary)
+                    Text(it, color = MaterialTheme.colorScheme.tertiary)
                 }
             }
         },

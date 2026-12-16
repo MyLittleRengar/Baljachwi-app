@@ -36,14 +36,18 @@ class SyncManager(private val db: BaljachwiDatabase) {
 
     private suspend fun pushDeletions() {
         val client = Supabase.client
-        for (p in db.pendingDeletionDao().getAll()) {
-            when (p.type) {
-                PendingDeletion.TRIP -> client.from("trips").delete { filter { eq("id", p.targetId) } }
-                PendingDeletion.MARKER -> client.from("place_markers").delete { filter { eq("id", p.targetId) } }
+        for ((id, type, targetId) in db.pendingDeletionDao().getAll()) {
+            when (type) {
+                PendingDeletion.TRIP -> client.from("trips").delete { filter { eq("id", targetId) } }
+                PendingDeletion.MARKER -> client.from("place_markers").delete { filter { eq("id",
+                    targetId
+                ) } }
                 // 점을 편집한 기록: 서버의 점을 전부 지우고, 이어지는 pushPoints에서 새 점으로 다시 올림
-                PendingDeletion.POINTS -> client.from("track_points").delete { filter { eq("trip_id", p.targetId) } }
+                PendingDeletion.POINTS -> client.from("track_points").delete { filter { eq("trip_id",
+                    targetId
+                ) } }
             }
-            db.pendingDeletionDao().delete(p.id)
+            db.pendingDeletionDao().delete(id)
         }
     }
 

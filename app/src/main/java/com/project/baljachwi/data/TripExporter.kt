@@ -20,7 +20,7 @@ object TripExporter {
         when (format) {
             ExportFormat.GPX -> gpx(trip, points, markers)
             ExportFormat.KML -> kml(trip, points, markers)
-            ExportFormat.CSV -> csv(trip, points, markers)
+            ExportFormat.CSV -> csv(points, markers)
         }
 
     private fun segments(points: List<TrackPoint>): List<List<TrackPoint>> =
@@ -79,7 +79,7 @@ object TripExporter {
         return sb.toString()
     }
 
-    private fun csv(trip: Trip, points: List<TrackPoint>, markers: List<PlaceMarker>): String {
+    private fun csv(points: List<TrackPoint>, markers: List<PlaceMarker>): String {
         val sb = StringBuilder("\uFEFF") // 엑셀에서 한글이 깨지지 않게 BOM을 붙임
         sb.append("type,segment,time,time_ms,latitude,longitude,accuracy,title,memo\n")
         points.sortedBy { it.recordedAt }.forEach { p ->

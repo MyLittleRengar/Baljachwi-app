@@ -43,7 +43,7 @@ object TripImporter {
             parse(bytes)
         } catch (e: ImportException) {
             throw e
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             throw ImportException("파일을 읽지 못했어요. GPX, KML, CSV 형식이 맞는지 확인해 주세요.")
         }
 
@@ -130,7 +130,7 @@ object TripImporter {
                     r.endObject()
                 }
             }
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             throw ImportException("백업 파일을 읽지 못했어요. 발자취 웹에서 내보낸 파일이 맞는지 확인해 주세요.")
         }
         SyncWorker.enqueueNow(context)
@@ -416,13 +416,13 @@ object TripImporter {
                             if (lat != null && lon != null) lat to lon else null
                         }
                         if (geom == "Point") {
-                            coords.firstOrNull()?.let { (la, lo) ->
+                            coords.firstOrNull()?.let { [la, lo] ->
                                 pointLat = la
                                 pointLon = lo
                             }
                         } else if (coords.isNotEmpty()) {
                             seg++
-                            coords.forEach { (la, lo) -> out.points.add(RawPoint(seg, la, lo, null)) }
+                            coords.forEach { [la, lo] -> out.points.add(RawPoint(seg, la, lo, null)) }
                             if (out.name == null && pmName.isNotBlank()) out.name = pmName
                         }
                     }

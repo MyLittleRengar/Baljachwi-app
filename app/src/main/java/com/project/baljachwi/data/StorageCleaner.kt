@@ -20,12 +20,12 @@ object StorageCleaner {
             val db = BaljachwiDatabase.get(context)
             val cutoff = System.currentTimeMillis() - olderThanDays * DAY_MS
             val plans = ArrayList<TripPlan>()
-            for (t in db.tripDao().getEndedBefore(cutoff)) {
-                val points = db.trackPointDao().getByTrip(t.id)
+            for ((id, name) in db.tripDao().getEndedBefore(cutoff)) {
+                val points = db.trackPointDao().getByTrip(id)
                 if (points.size < 50) continue
                 val kept = Simplifier.simplify(points, toleranceM)
                 // 점이 10% 넘게 줄어드는 기록만 대상
-                if (kept.size <= points.size * 0.9) plans.add(TripPlan(t.id, t.name, points.size, kept.size))
+                if (kept.size <= points.size * 0.9) plans.add(TripPlan(id, name, points.size, kept.size))
             }
             CleanPlan(plans)
         }

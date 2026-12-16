@@ -36,8 +36,8 @@ fun OfflinePreview(
     modifier: Modifier = Modifier
 ) {
     val bg = MaterialTheme.colorScheme.surfaceVariant
-    val routeColor = MaterialTheme.colorScheme.primary
-    val pinColor = MaterialTheme.colorScheme.tertiary
+    val routeColor = MaterialTheme.colorScheme.tertiary
+    val pinColor = Color(0xFFE53935)
     val textColor = MaterialTheme.colorScheme.onSurfaceVariant
     val surface = MaterialTheme.colorScheme.surface
 
