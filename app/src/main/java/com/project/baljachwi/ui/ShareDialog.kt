@@ -35,6 +35,8 @@ import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import androidx.compose.material3.Switch
+import androidx.compose.ui.Alignment
 
 private enum class Expiry(val label: String, val days: Int) {
     NONE("무제한", 0), DAY1("1일 뒤", 1), DAY7("7일 뒤", 7), DAY30("30일 뒤", 30)
@@ -63,6 +65,7 @@ fun ShareDialog(tripId: String, onDismiss: () -> Unit) {
     var message by remember { mutableStateOf<String?>(null) }
     var newPrivacy by remember { mutableIntStateOf(0) }   // 새 링크를 만들 때 쓸 값
     var newExpiry by remember { mutableStateOf(Expiry.NONE) }
+    var newStop by remember { mutableStateOf(false) }
 
     suspend fun refresh() {
         try {
@@ -122,6 +125,17 @@ fun ShareDialog(tripId: String, onDismiss: () -> Unit) {
                                 FilterChip(selected = newPrivacy == m, onClick = { newPrivacy = m }, label = { Text(privacyLabel(m)) })
                             }
                         }
+
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Switch(checked = newStop, onCheckedChange = { newStop = it })
+                            Text("기록이 끝나면 공유 중지", style = MaterialTheme.typography.bodyMedium)
+                        }
+                        Text(
+                            "기록 중인 기록의 링크는 상대가 내 현재 위치를 실시간으로 볼 수 있어요.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+
                         Button(
                             enabled = !busy,
                             onClick = { run { ShareApi.enable(tripId, expiresAtFor(newExpiry), newPrivacy) } }
@@ -180,6 +194,15 @@ fun ShareDialog(tripId: String, onDismiss: () -> Unit) {
                                     label = { Text(privacyLabel(m)) }
                                 )
                             }
+                        }
+
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Switch(
+                                checked = s.stopOnEnd,
+                                enabled = !busy,
+                                onCheckedChange = { v -> run { ShareApi.update(tripId, null, null, v) } }
+                            )
+                            Text("기록이 끝나면 공유 중지", style = MaterialTheme.typography.bodyMedium)
                         }
 
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

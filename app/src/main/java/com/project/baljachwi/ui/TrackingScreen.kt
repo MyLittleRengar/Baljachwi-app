@@ -136,6 +136,13 @@ fun TrackingScreen() {
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.onSurfaceVariant
             )
+            if (AppSettings.liveUpload) {
+                Text(
+                    "실시간 업로드 켜짐 · 10초마다 서버로 올려요",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.tertiary
+                )
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedButton(
                     onClick = {

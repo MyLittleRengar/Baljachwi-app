@@ -145,6 +145,9 @@ interface TrackPointDao {
 
     @Query("SELECT COUNT(*) FROM track_points")
     suspend fun countAll(): Int
+
+    @Query("SELECT * FROM track_points WHERE tripId = :tripId AND isSynced = 0 ORDER BY id LIMIT :limit")
+    suspend fun getUnsyncedByTrip(tripId: String, limit: Int): List<TrackPoint>
 }
 
 @Dao

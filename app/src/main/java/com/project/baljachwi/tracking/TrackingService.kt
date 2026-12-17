@@ -10,8 +10,10 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.os.Build
 import android.os.IBinder
 import android.os.Looper
+import androidx.annotation.RequiresApi
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
@@ -39,6 +41,7 @@ import java.util.Locale
 import com.project.baljachwi.data.ActivityType
 import com.project.baljachwi.data.AppSettings
 import com.project.baljachwi.data.StatsBackfill
+import com.project.baljachwi.data.remote.LiveUploader
 
 class TrackingService : Service() {
 
@@ -52,6 +55,7 @@ class TrackingService : Service() {
 
     @Volatile
     private var segment = 0
+    @Volatile private var lastLiveAt = 0L
 
     @Volatile
     private var lastSyncRequestAt = 0L
@@ -82,6 +86,10 @@ class TrackingService : Service() {
                     lastSyncRequestAt = now
                     SyncWorker.enqueueNow(applicationContext)
                 }
+                if (AppSettings.liveUpload && now - lastLiveAt >= LIVE_INTERVAL_MS) {
+                    lastLiveAt = now
+                    LiveUploader.push(db, id)
+                }
             }
         }
 
@@ -100,6 +108,7 @@ class TrackingService : Service() {
         createChannels()
     }
 
+    @RequiresApi(Build.VERSION_CODES.Q)
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> stopTracking()
@@ -108,7 +117,7 @@ class TrackingService : Service() {
             ACTION_START -> startTracking(
                 resumeOnly = false,
                 unpause = true,
-                activity = intent?.getStringExtra(EXTRA_ACTIVITY)?.let { ActivityType.fromKey(it) }
+                activity = intent.getStringExtra(EXTRA_ACTIVITY)?.let { ActivityType.fromKey(it) }
             )
             // ACTION_RESUME, 또는 프로세스가 종료됐다가 시스템이 다시 살린 경우(intent == null)
             else -> startTracking(resumeOnly = true, unpause = false)
@@ -121,6 +130,7 @@ class TrackingService : Service() {
      * resumeOnly = true : 진행 중이던 기록이 있고 너무 오래되지 않았을 때만 이어서 기록함.
      * unpause = true    : 일시정지 상태였다면 풀고 기록 재개. false면 일시정지 상태를 그대로 유지.
      */
+    @RequiresApi(Build.VERSION_CODES.Q)
     private fun startTracking(
         resumeOnly: Boolean,
         unpause: Boolean,
@@ -138,7 +148,7 @@ class TrackingService : Service() {
                 ),
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
             )
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             // 앱이 백그라운드일 때 시스템이 서비스를 다시 살린 경우 등: 포그라운드 서비스를 못 띄움
             notifyInterrupted()
             stopSelf()
@@ -221,7 +231,7 @@ class TrackingService : Service() {
             .build()
         try {
             fused.requestLocationUpdates(request, callback, Looper.getMainLooper())
-        } catch (e: SecurityException) {
+        } catch (_: SecurityException) {
             isTracking = false
             stopSelf()
         }
@@ -349,6 +359,8 @@ class TrackingService : Service() {
         const val ACTION_PAUSE = "com.project.baljachwi.PAUSE"
         const val ACTION_UNPAUSE = "com.project.baljachwi.UNPAUSE"
         const val ACTION_STOP = "com.project.baljachwi.STOP"
+
+        private const val LIVE_INTERVAL_MS = 10_000L // 실시간 업로드 주기
 
         const val EXTRA_ACTIVITY = "activity"
 

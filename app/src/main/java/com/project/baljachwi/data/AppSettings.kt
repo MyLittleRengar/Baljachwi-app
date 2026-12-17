@@ -21,6 +21,8 @@ object AppSettings {
         private set
     var weeklyGoalKm by mutableIntStateOf(20)
         private set
+    var liveUpload by mutableStateOf(false)
+        private set
 
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
@@ -32,6 +34,7 @@ object AppSettings {
         accuracyMeters = p.getInt("accuracy_m", 50)
         intervalMode = IntervalMode.fromKey(p.getString("interval_mode", IntervalMode.NORMAL.key))
         weeklyGoalKm = p.getInt("weekly_goal_km", 20)
+        liveUpload = p.getBoolean("live_upload", false)
     }
 
     fun setUseMiles(context: Context, value: Boolean) {
@@ -57,5 +60,10 @@ object AppSettings {
     fun setWeeklyGoalKm(context: Context, value: Int) {
         weeklyGoalKm = value
         prefs(context).edit { putInt("weekly_goal_km", value) }
+    }
+
+    fun setLiveUpload(context: Context, value: Boolean) {
+        liveUpload = value
+        prefs(context).edit { putBoolean("live_upload", value) }
     }
 }

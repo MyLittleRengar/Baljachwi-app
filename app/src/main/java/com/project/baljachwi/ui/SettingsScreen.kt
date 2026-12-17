@@ -96,6 +96,19 @@ fun SettingsScreen(onOpenTrash: () -> Unit, onOpenStorage: () -> Unit) {
             )
         }
 
+        SettingGroup(
+            title = "실시간 업로드",
+            description = "기록 중에 10초마다 새 위치를 서버로 올려서 웹에서 실시간으로 볼 수 있어요. 공유 링크를 받은 사람도 실시간으로 볼 수 있고요. 끄면 5분 간격으로 올라가요. 데이터와 배터리를 조금 더 써요."
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Switch(
+                    checked = AppSettings.liveUpload,
+                    onCheckedChange = { AppSettings.setLiveUpload(context, it) }
+                )
+                Text(if (AppSettings.liveUpload) "켜짐" else "꺼짐")
+            }
+        }
+
         Text("보안", style = MaterialTheme.typography.titleMedium)
 
         SettingGroup(
