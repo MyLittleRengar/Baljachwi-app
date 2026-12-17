@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import androidx.core.content.edit
 
 object TrackingPrefs {
     private const val FILE = "tracking"
@@ -16,7 +17,7 @@ object TrackingPrefs {
     fun isPaused(context: Context): Boolean = prefs(context).getBoolean(KEY_PAUSED, false)
 
     fun setPaused(context: Context, paused: Boolean) {
-        prefs(context).edit().putBoolean(KEY_PAUSED, paused).apply()
+        prefs(context).edit { putBoolean(KEY_PAUSED, paused) }
     }
 
     fun pausedFlow(context: Context): Flow<Boolean> = callbackFlow {
@@ -27,5 +28,13 @@ object TrackingPrefs {
         p.registerOnSharedPreferenceChangeListener(listener)
         trySend(p.getBoolean(KEY_PAUSED, false))
         awaitClose { p.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+
+    fun autoTripId(context: Context): String? = prefs(context).getString("auto_trip", null)
+
+    fun setAutoTrip(context: Context, id: String?) {
+        prefs(context).edit {
+            if (id == null) remove("auto_trip") else putString("auto_trip", id)
+        }
     }
 }

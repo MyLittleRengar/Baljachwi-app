@@ -42,6 +42,12 @@ import com.project.baljachwi.data.ActivityType
 import com.project.baljachwi.data.AppSettings
 import com.project.baljachwi.data.StatsBackfill
 import com.project.baljachwi.data.remote.LiveUploader
+import com.project.baljachwi.data.TripActions
+import com.project.baljachwi.data.TripStats
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlin.time.Duration.Companion.milliseconds
 
 class TrackingService : Service() {
 
@@ -49,6 +55,7 @@ class TrackingService : Service() {
     private lateinit var fused: FusedLocationProviderClient
     private lateinit var db: BaljachwiDatabase
     private lateinit var nm: NotificationManager
+    private var idleJob: Job? = null
 
     @Volatile
     private var tripId: String? = null
@@ -117,7 +124,8 @@ class TrackingService : Service() {
             ACTION_START -> startTracking(
                 resumeOnly = false,
                 unpause = true,
-                activity = intent.getStringExtra(EXTRA_ACTIVITY)?.let { ActivityType.fromKey(it) }
+                activity = intent.getStringExtra(EXTRA_ACTIVITY)?.let { ActivityType.fromKey(it) },
+                auto = intent.getBooleanExtra(EXTRA_AUTO, false)
             )
             // ACTION_RESUME, 또는 프로세스가 종료됐다가 시스템이 다시 살린 경우(intent == null)
             else -> startTracking(resumeOnly = true, unpause = false)
@@ -134,7 +142,8 @@ class TrackingService : Service() {
     private fun startTracking(
         resumeOnly: Boolean,
         unpause: Boolean,
-        activity: ActivityType? = null
+        activity: ActivityType? = null,
+        auto: Boolean = false
     ) {
         val initialPaused = if (isTracking) paused else (!unpause && TrackingPrefs.isPaused(this))
 
@@ -205,6 +214,9 @@ class TrackingService : Service() {
                 paused = false
             }
             tripId = trip.id
+            val keepAuto = auto || TrackingPrefs.autoTripId(this@TrackingService) == trip.id
+            TrackingPrefs.setAutoTrip(this@TrackingService, if (keepAuto) trip.id else null)
+            startIdleWatcher(trip.id, trip.startedAt)
             WidgetUpdater.refresh(applicationContext)
 
             if (unpause) TrackingPrefs.setPaused(this@TrackingService, false)
@@ -261,6 +273,9 @@ class TrackingService : Service() {
     }
 
     private fun stopTracking() {
+        AutoSettings.markStopped(this)
+        TrackingPrefs.setAutoTrip(this, null)
+        idleJob?.cancel()
         fused.removeLocationUpdates(callback)
         isTracking = false
         paused = false
@@ -276,6 +291,46 @@ class TrackingService : Service() {
             tripId = null
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
+        }
+    }
+
+    /** 자동으로 시작된 기록이 한동안 움직이지 않으면 종료 */
+    private fun startIdleWatcher(id: String, startedAt: Long) {
+        idleJob?.cancel()
+        idleJob = scope.launch {
+            while (isActive) {
+                delay(60_000L.milliseconds)
+                if (!isTracking || paused) continue
+                if (TrackingPrefs.autoTripId(this@TrackingService) != id) continue
+                val last = db.trackPointDao().getLastRecordedAt(id) ?: startedAt
+                val idleMs = System.currentTimeMillis() - maxOf(last, startedAt)
+                if (idleMs > AutoSettings.stopMinutes * 60_000L) {
+                    finishAuto(id)
+                    break
+                }
+            }
+        }
+    }
+
+    /** 너무 짧은 자동 기록(오탐)은 지우고, 아니면 정상 종료 */
+    private suspend fun finishAuto(id: String) {
+        val trip = db.tripDao().getById(id)
+        val points = db.trackPointDao().getByTrip(id)
+        val stats = TripStats.from(points, trip?.startedAt ?: 0L, null)
+        val junk = points.size < 8 || stats.distanceMeters < 100
+        if (junk && trip != null) {
+            fused.removeLocationUpdates(callback)
+            isTracking = false
+            paused = false
+            TrackingPrefs.setPaused(this, false)
+            TrackingPrefs.setAutoTrip(this, null)
+            TripActions.deleteTrip(applicationContext, trip)
+            tripId = null
+            WidgetUpdater.refresh(applicationContext)
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+        } else {
+            stopTracking()
         }
     }
 
@@ -364,12 +419,15 @@ class TrackingService : Service() {
 
         const val EXTRA_ACTIVITY = "activity"
 
-        fun start(context: Context, activity: ActivityType = AppSettings.defaultActivity) {
+        const val EXTRA_AUTO = "auto"
+
+        fun start(context: Context, activity: ActivityType = AppSettings.defaultActivity, auto: Boolean = false) {
             ContextCompat.startForegroundService(
                 context,
                 Intent(context, TrackingService::class.java)
                     .setAction(ACTION_START)
                     .putExtra(EXTRA_ACTIVITY, activity.key)
+                    .putExtra(EXTRA_AUTO, auto)
             )
         }
 

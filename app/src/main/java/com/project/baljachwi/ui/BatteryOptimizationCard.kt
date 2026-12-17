@@ -29,12 +29,12 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.core.net.toUri
 import androidx.core.content.edit
 
-private fun isIgnoringBatteryOptimizations(context: Context): Boolean =
+fun isIgnoringBatteryOptimizations(context: Context): Boolean =
     context.getSystemService(PowerManager::class.java)
         .isIgnoringBatteryOptimizations(context.packageName)
 
 @SuppressLint("BatteryLife")
-private fun requestIgnoreBatteryOptimizations(context: Context) {
+fun requestIgnoreBatteryOptimizations(context: Context) {
     try {
         context.startActivity(
             Intent(

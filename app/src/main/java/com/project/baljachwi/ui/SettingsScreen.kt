@@ -31,7 +31,7 @@ import androidx.fragment.app.FragmentActivity
 import com.project.baljachwi.data.AppLock
 
 @Composable
-fun SettingsScreen(onOpenTrash: () -> Unit, onOpenStorage: () -> Unit) {
+fun SettingsScreen(onOpenTrash: () -> Unit, onOpenStorage: () -> Unit, onOpenAutomation: () -> Unit) {
     val context = LocalContext.current
     val activity = context.findActivity() as? FragmentActivity
     val trashCount by remember { BaljachwiDatabase.get(context).tripDao().observeTrashedCount() }
@@ -176,6 +176,7 @@ fun SettingsScreen(onOpenTrash: () -> Unit, onOpenStorage: () -> Unit) {
             )
         }
 
+        OutlinedButton(onClick = onOpenAutomation) { Text("자동 기록 · 장소 알림") }
         OutlinedButton(onClick = onOpenStorage) { Text("저장 공간 · 백업") }
         OutlinedButton(onClick = onOpenTrash) { Text("휴지통 (${trashCount}개)") }
         HorizontalDivider()

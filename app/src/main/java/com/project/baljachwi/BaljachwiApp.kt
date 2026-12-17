@@ -8,12 +8,18 @@ import com.kakao.vectormap.KakaoMapSdk
 import com.project.baljachwi.data.AppLock
 import com.project.baljachwi.data.AppSettings
 import com.project.baljachwi.data.remote.SyncWorker
+import com.project.baljachwi.tracking.AutoRecorder
+import com.project.baljachwi.tracking.AutoSettings
+import com.project.baljachwi.tracking.GeofenceManager
 import java.security.MessageDigest
 
 class BaljachwiApp : Application() {
     override fun onCreate() {
         super.onCreate()
         AppSettings.load(this)
+        AutoSettings.load(this)
+        AutoRecorder.register(this)
+        GeofenceManager.register(this)
         AppLock.load(this)
         KakaoMapSdk.init(this, BuildConfig.KAKAO_NATIVE_APP_KEY)
         if (BuildConfig.DEBUG) logKeyHash() // 키 해시 등록 후 삭제해도 됨

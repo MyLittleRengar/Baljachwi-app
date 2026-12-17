@@ -45,6 +45,7 @@ fun TripMap(
     modifier: Modifier = Modifier,
     fitAll: Boolean = false,
     myLocation: LatLng? = null,
+    initialCenter: LatLng? = null,
     ghostPoints: List<LatLng> = emptyList(),
     recenterTick: Int = 0,
     onMapClick: (LatLng) -> Unit = {},
@@ -187,10 +188,12 @@ fun TripMap(
                 )
             }
             centeredTripId = tripId
-        } else if (points.isEmpty() && myLocation != null && !centeredOnMe) {
-            // 기록이 없을 때는 처음 한 번 내 위치로 이동
-            map.moveCamera(CameraUpdateFactory.newCenterPosition(myLocation, 16))
-            centeredOnMe = true
+        } else if (points.isEmpty() && !centeredOnMe) {
+            val target = initialCenter ?: myLocation
+            if (target != null) {
+                map.moveCamera(CameraUpdateFactory.newCenterPosition(target, 16))
+                centeredOnMe = true
+            }
         }
     }
 

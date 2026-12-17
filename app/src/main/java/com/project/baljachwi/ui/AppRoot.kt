@@ -1,6 +1,8 @@
 package com.project.baljachwi.ui
 
+import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.annotation.RequiresApi
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -38,6 +40,7 @@ import com.project.baljachwi.R
 import com.project.baljachwi.tracking.TrackingService
 import kotlinx.coroutines.flow.map
 
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
 @Composable
 fun AppRoot() {
     val status by Supabase.client.auth.sessionStatus.collectAsStateWithLifecycle()
@@ -52,6 +55,7 @@ fun AppRoot() {
     }
 }
 
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
 @Composable
 private fun SignedInRoot() {
     val context = LocalContext.current
@@ -60,6 +64,7 @@ private fun SignedInRoot() {
     var editTripId by rememberSaveable { mutableStateOf<String?>(null) }
     var showTrash by rememberSaveable { mutableStateOf(false) }
     var showStorage by rememberSaveable { mutableStateOf(false) }
+    var showAutomation by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         SyncWorker.enqueueNow(context)
@@ -88,6 +93,10 @@ private fun SignedInRoot() {
                 onBack = { detailTripId = null },
                 onEdit = { editTripId = id }
             )
+        }
+        showAutomation -> {
+            BackHandler { showAutomation = false }
+            AutomationScreen(onBack = { showAutomation = false })
         }
         showStorage -> {
             BackHandler { showStorage = false }
@@ -134,7 +143,8 @@ private fun SignedInRoot() {
                     3 -> SummaryScreen()
                     else -> SettingsScreen(
                         onOpenTrash = { showTrash = true },
-                        onOpenStorage = { showStorage = true }
+                        onOpenStorage = { showStorage = true },
+                        onOpenAutomation = { showAutomation = true }
                     )
                 }
             }
