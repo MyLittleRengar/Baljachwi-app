@@ -1,0 +1,55 @@
+package com.project.baljachwi.data.remote
+
+import io.github.jan.supabase.postgrest.from
+import io.github.jan.supabase.postgrest.query.Order
+import kotlinx.serialization.Serializable
+import java.time.LocalDate
+import java.time.YearMonth
+
+/** 서버에서 읽어온 하루 회고 */
+@Serializable
+data class ReflectionDto(
+    val id: String,
+    val day: String, // "yyyy-MM-dd"
+    val body: String,
+    val mood: Int? = null
+)
+
+@Serializable
+private data class ReflectionWrite(val day: String, val body: String, val mood: Int?)
+
+@Serializable
+private data class ReflectionPatch(val body: String, val mood: Int?)
+
+/** 하루 회고(daily_reflections). 본인 데이터만 보이도록 서버 보안 규칙이 막아 줌 */
+object ReflectionRepo {
+    private const val TABLE = "daily_reflections"
+
+    /** 한 달치 회고, 최신 날짜순 */
+    suspend fun month(month: YearMonth): List<ReflectionDto> =
+        Supabase.client.from(TABLE).select {
+            filter {
+                gte("day", month.atDay(1).toString())
+                lte("day", month.atEndOfMonth().toString())
+            }
+            order("day", Order.DESCENDING)
+        }.decodeList<ReflectionDto>()
+
+    /** 하루 1건. 이미 있으면 수정, 없으면 새로 추가 */
+    suspend fun save(day: LocalDate, body: String, mood: Int?, exists: Boolean) {
+        val table = Supabase.client.from(TABLE)
+        if (exists) {
+            table.update(ReflectionPatch(body, mood)) {
+                filter { eq("day", day.toString()) }
+            }
+        } else {
+            table.insert(ReflectionWrite(day.toString(), body, mood))
+        }
+    }
+
+    suspend fun delete(day: LocalDate) {
+        Supabase.client.from(TABLE).delete {
+            filter { eq("day", day.toString()) }
+        }
+    }
+}

@@ -15,10 +15,16 @@ import com.project.baljachwi.ui.AppRoot
 import com.project.baljachwi.ui.LockScreen
 import com.project.baljachwi.ui.findActivity
 import com.project.baljachwi.ui.theme.AppTheme
+import android.content.Intent
+import android.os.Build
+import androidx.annotation.RequiresApi
+import com.project.baljachwi.ui.LaunchTarget
 
 class MainActivity : FragmentActivity() {
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) readLaunchTarget(intent)
         enableEdgeToEdge()
         // 잠금이 켜져 있으면 처음부터 화면 캡처와 최근 앱 미리보기를 막음
         if (AppLock.enabled) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
@@ -29,6 +35,21 @@ class MainActivity : FragmentActivity() {
                     if (AppLock.locked) LockScreen() else AppRoot()
                 }
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        readLaunchTarget(intent)
+    }
+
+    /** 알림에서 열렸다면 어느 탭으로 갈지 기억해 둠 */
+    private fun readLaunchTarget(intent: Intent?) {
+        val tab = intent?.getIntExtra(LaunchTarget.EXTRA_TAB, -1) ?: -1
+        if (tab >= 0) {
+            LaunchTarget.tab = tab
+            intent?.removeExtra(LaunchTarget.EXTRA_TAB)
         }
     }
 

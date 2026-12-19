@@ -29,6 +29,12 @@ import androidx.compose.material3.Switch
 import androidx.compose.ui.Alignment
 import androidx.fragment.app.FragmentActivity
 import com.project.baljachwi.data.AppLock
+import android.Manifest
+import android.app.TimePickerDialog
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import com.project.baljachwi.data.ReflectReminder
+import com.project.baljachwi.tracking.Perms
 
 @Composable
 fun SettingsScreen(onOpenTrash: () -> Unit, onOpenStorage: () -> Unit, onOpenAutomation: () -> Unit) {
@@ -107,6 +113,59 @@ fun SettingsScreen(onOpenTrash: () -> Unit, onOpenStorage: () -> Unit, onOpenAut
                 )
                 Text(if (AppSettings.liveUpload) "켜짐" else "꺼짐")
             }
+        }
+
+        Text("알림", style = MaterialTheme.typography.titleMedium)
+
+        SettingGroup(
+            title = "저녁 회고 알림",
+            description = "정한 시각에 \"오늘 하루는 어땠나요?\" 알림을 보내고, 누르면 회고 화면이 열려요. 기기 상태에 따라 몇 분 정도 늦게 올 수 있어요."
+        ) {
+            val notifLauncher = rememberLauncherForActivityResult(
+                ActivityResultContracts.RequestPermission()
+            ) { ok ->
+                if (ok) {
+                    AppSettings.setReflectReminder(context, true)
+                    ReflectReminder.schedule(context, replace = true)
+                } else {
+                    Toast.makeText(context, "알림 권한을 허용해야 알림을 받을 수 있어요", Toast.LENGTH_LONG).show()
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Switch(
+                    checked = AppSettings.reflectReminderEnabled,
+                    onCheckedChange = { want ->
+                        if (!want) {
+                            AppSettings.setReflectReminder(context, false)
+                            ReflectReminder.cancel(context)
+                        } else if (Perms.notifications(context)) {
+                            AppSettings.setReflectReminder(context, true)
+                            ReflectReminder.schedule(context, replace = true)
+                        } else {
+                            notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        }
+                    }
+                )
+                Text(if (AppSettings.reflectReminderEnabled) "켜짐" else "꺼짐")
+            }
+            val hour = AppSettings.reflectReminderMinutes / 60
+            val minute = AppSettings.reflectReminderMinutes % 60
+            val timeLabel = "${if (hour < 12) "오전" else "오후"} ${if (hour % 12 == 0) 12 else hour % 12}:${"%02d".format(minute)}"
+            OutlinedButton(
+                enabled = AppSettings.reflectReminderEnabled,
+                onClick = {
+                    TimePickerDialog(
+                        context,
+                        { _, h, m ->
+                            AppSettings.setReflectReminderMinutes(context, h * 60 + m)
+                            ReflectReminder.schedule(context, replace = true)
+                        },
+                        hour,
+                        minute,
+                        false
+                    ).show()
+                }
+            ) { Text("알림 시각 $timeLabel") }
         }
 
         Text("보안", style = MaterialTheme.typography.titleMedium)

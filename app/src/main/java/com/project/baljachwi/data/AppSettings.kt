@@ -23,6 +23,10 @@ object AppSettings {
         private set
     var liveUpload by mutableStateOf(false)
         private set
+    var reflectReminderEnabled by mutableStateOf(false)
+        private set
+    var reflectReminderMinutes by mutableIntStateOf(21 * 60) // 하루 중 몇 분째인지, 기본 오후 9시
+        private set
 
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
@@ -35,6 +39,8 @@ object AppSettings {
         intervalMode = IntervalMode.fromKey(p.getString("interval_mode", IntervalMode.NORMAL.key))
         weeklyGoalKm = p.getInt("weekly_goal_km", 20)
         liveUpload = p.getBoolean("live_upload", false)
+        reflectReminderEnabled = p.getBoolean("reflect_reminder", false)
+        reflectReminderMinutes = p.getInt("reflect_reminder_min", 21 * 60)
     }
 
     fun setUseMiles(context: Context, value: Boolean) {
@@ -65,5 +71,15 @@ object AppSettings {
     fun setLiveUpload(context: Context, value: Boolean) {
         liveUpload = value
         prefs(context).edit { putBoolean("live_upload", value) }
+    }
+
+    fun setReflectReminder(context: Context, value: Boolean) {
+        reflectReminderEnabled = value
+        prefs(context).edit { putBoolean("reflect_reminder", value) }
+    }
+
+    fun setReflectReminderMinutes(context: Context, value: Int) {
+        reflectReminderMinutes = value
+        prefs(context).edit { putInt("reflect_reminder_min", value) }
     }
 }

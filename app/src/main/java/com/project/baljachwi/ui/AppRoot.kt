@@ -66,6 +66,19 @@ private fun SignedInRoot() {
     var showStorage by rememberSaveable { mutableStateOf(false) }
     var showAutomation by rememberSaveable { mutableStateOf(false) }
 
+    // 알림에서 들어온 경우 해당 탭으로 이동
+    LaunchedEffect(LaunchTarget.tab) {
+        LaunchTarget.tab?.let {
+            tab = it
+            detailTripId = null
+            editTripId = null
+            showTrash = false
+            showStorage = false
+            showAutomation = false
+            LaunchTarget.tab = null
+        }
+    }
+
     LaunchedEffect(Unit) {
         SyncWorker.enqueueNow(context)
         // 통계가 아직 계산되지 않은 이전 기록을 계산
@@ -141,6 +154,7 @@ private fun SignedInRoot() {
                     1 -> MainScreen()
                     2 -> TripListScreen(onOpen = { detailTripId = it })
                     3 -> SummaryScreen()
+                    4 -> ReflectScreen()
                     else -> SettingsScreen(
                         onOpenTrash = { showTrash = true },
                         onOpenStorage = { showStorage = true },
@@ -159,5 +173,6 @@ private val TABS = listOf(
     TabItem("기록", R.drawable.ic_tab_record),
     TabItem("목록", R.drawable.ic_tab_list),
     TabItem("요약", R.drawable.ic_tab_summary),
+    TabItem("회고", R.drawable.ic_tab_reflect),
     TabItem("설정", R.drawable.ic_tab_settings)
 )
