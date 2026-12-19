@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,10 +16,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -32,29 +37,32 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.project.baljachwi.data.remote.ReflectionDto
-import com.project.baljachwi.data.remote.ReflectionRepo
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
-import java.time.LocalDate
-import java.time.YearMonth
-import java.time.format.DateTimeFormatter
-import java.util.Locale
-import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.project.baljachwi.data.ActivityType
 import com.project.baljachwi.data.BaljachwiDatabase
 import com.project.baljachwi.data.Trip
+import com.project.baljachwi.data.remote.ReflectionDto
+import com.project.baljachwi.data.remote.ReflectionRepo
 import com.project.baljachwi.ui.theme.activityColor
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 import java.time.Instant
+import java.time.LocalDate
+import java.time.YearMonth
 import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import kotlin.math.roundToInt
 
 private const val BODY_MAX = 200
+private const val EMOTION_MAX = 3
 
 private data class Mood(val value: Int, val emoji: String, val label: String)
 
@@ -66,12 +74,52 @@ private val MOODS = listOf(
     Mood(5, "😄", "최고예요")
 )
 
+/** key는 서버에 저장되는 값이라 바꾸지 않는다 */
+private data class Emotion(val key: String, val emoji: String, val label: String)
+
+private val EMOTIONS = listOf(
+    Emotion("joy", "😊", "기쁨"),
+    Emotion("excited", "🥰", "설렘"),
+    Emotion("calm", "😌", "평온"),
+    Emotion("grateful", "🙏", "감사"),
+    Emotion("proud", "😎", "뿌듯"),
+    Emotion("thrilled", "🤩", "신남"),
+    Emotion("tired", "😴", "피곤"),
+    Emotion("bored", "😑", "지루함"),
+    Emotion("anxious", "😰", "불안"),
+    Emotion("angry", "😤", "짜증"),
+    Emotion("sad", "😢", "슬픔"),
+    Emotion("lonely", "🥺", "외로움")
+)
+
+private val PROMPTS = listOf(
+    "오늘 가장 기억에 남는 순간은?",
+    "오늘 나를 웃게 한 것은?",
+    "오늘 잘한 일 하나를 꼽는다면?",
+    "오늘 새롭게 알게 된 것은?",
+    "오늘 고마웠던 사람이나 일은?",
+    "내일의 나에게 해주고 싶은 말은?",
+    "오늘 가장 힘들었던 순간은?",
+    "오늘 먹은 것 중 가장 맛있었던 것은?",
+    "오늘 하루를 한 단어로 말한다면?",
+    "오늘 나를 위해 한 일은?",
+    "오늘 놓치고 싶지 않은 장면은?",
+    "오늘 가장 오래 머문 곳은 어디였나요?"
+)
+
+/** 날짜마다 정해진 오늘의 질문 (웹과 같은 질문이 나오도록 epochDay 기준) */
+private fun promptFor(day: LocalDate): String =
+    PROMPTS[Math.floorMod(day.toEpochDay(), PROMPTS.size.toLong()).toInt()]
+
 private val DAY_FORMAT = DateTimeFormatter.ofPattern("M월 d일 (E)", Locale.KOREA)
+
+private data class MonthStats(val days: Int, val avgMood: Double?, val topEmotion: Emotion?)
 
 @Composable
 fun ReflectScreen() {
     val scope = rememberCoroutineScope()
     val online by rememberIsOnline()
+    val cs = MaterialTheme.colorScheme
 
     var month by rememberSaveable { mutableStateOf(YearMonth.now()) }
     var selected by rememberSaveable { mutableStateOf(LocalDate.now()) }
@@ -104,6 +152,17 @@ fun ReflectScreen() {
     val current = items.firstOrNull { it.day == selected.toString() }
     val counts = remember(items) { items.associate { LocalDate.parse(it.day) to 1 } }
 
+    // 이 달의 기록 요약 (상단 카드)
+    val stats = remember(items) {
+        val rated = items.mapNotNull { it.mood }
+        val topKey = items.flatMap { it.emotions }.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key
+        MonthStats(
+            days = items.size,
+            avgMood = if (rated.isEmpty()) null else rated.average(),
+            topEmotion = EMOTIONS.firstOrNull { it.key == topKey }
+        )
+    }
+
     // 선택한 날에 시작한 발자취 기록 (기기에 저장된 데이터라 오프라인에서도 보임)
     val context = LocalContext.current
     val db = remember { BaljachwiDatabase.get(context) }
@@ -117,14 +176,20 @@ fun ReflectScreen() {
     }
 
     // 날짜를 고르거나 저장된 내용이 바뀌면 입력칸을 맞춘다
-    var body by remember(selected, current?.id, current?.body, current?.mood) {
+    var body by remember(selected, current?.id, current?.body, current?.mood, current?.emotions) {
         mutableStateOf(current?.body ?: "")
     }
-    var mood by remember(selected, current?.id, current?.body, current?.mood) {
+    var mood by remember(selected, current?.id, current?.body, current?.mood, current?.emotions) {
         mutableStateOf(current?.mood)
     }
-    val dirty = body != (current?.body ?: "") || mood != current?.mood
-    val canSave = online && loaded && !busy && dirty && (body.isNotBlank() || mood != null)
+    var emotions by remember(selected, current?.id, current?.body, current?.mood, current?.emotions) {
+        mutableStateOf(current?.emotions ?: emptyList())
+    }
+    val dirty = body != (current?.body ?: "") ||
+            mood != current?.mood ||
+            emotions != (current?.emotions ?: emptyList<String>())
+    val canSave = online && loaded && !busy && dirty &&
+            (body.isNotBlank() || mood != null || emotions.isNotEmpty())
 
     fun write(okMessage: String, block: suspend () -> Unit) {
         scope.launch {
@@ -149,6 +214,35 @@ fun ReflectScreen() {
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
+        // ---- 상단 요약 카드 ----
+        Card(
+            modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
+            colors = CardDefaults.cardColors(
+                containerColor = cs.secondaryContainer,
+                contentColor = cs.onSecondaryContainer
+            )
+        ) {
+            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("${month.year}년 ${month.monthValue}월", style = MaterialTheme.typography.bodySmall)
+                Text(
+                    if (stats.days > 0) "${stats.days}일 기록했어요" else "이번 달 첫 회고를 남겨보세요",
+                    style = MaterialTheme.typography.titleLarge
+                )
+                if (stats.days > 0) {
+                    val parts = buildList {
+                        stats.avgMood?.let { avg ->
+                            val m = MOODS[(avg.roundToInt() - 1).coerceIn(0, 4)]
+                            add("평균 기분 ${m.emoji} ${String.format(Locale.US, "%.1f", avg)}")
+                        }
+                        stats.topEmotion?.let { add("가장 많이 느낀 감정 ${it.emoji} ${it.label}") }
+                    }
+                    if (parts.isNotEmpty()) {
+                        Text(parts.joinToString("  ·  "), style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+        }
+
         MonthCalendar(
             month = month,
             counts = counts,
@@ -166,95 +260,152 @@ fun ReflectScreen() {
             }
         )
 
-        Column(
-            modifier = Modifier.padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+        // ---- 입력 카드 ----
+        Card(
+            modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = cs.surfaceContainerLow)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(selected.format(DAY_FORMAT), style = MaterialTheme.typography.titleMedium)
-                if (selected != LocalDate.now()) {
-                    TextButton(onClick = {
-                        month = YearMonth.now()
-                        selected = LocalDate.now()
-                    }) { Text("오늘") }
-                }
-            }
-            Text(
-                if (selected == LocalDate.now()) "오늘 하루는 어땠나요?" else "이 날의 한 줄 회고",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            if (!online) {
-                Text(
-                    "인터넷에 연결되어 있지 않아 회고를 불러오거나 저장할 수 없어요.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error
-                )
-            }
-
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MOODS.forEach { m ->
-                    MoodButton(
-                        emoji = m.emoji,
-                        label = m.label,
-                        selected = mood == m.value,
-                        enabled = loaded && !busy,
-                        onClick = { mood = if (mood == m.value) null else m.value }
-                    )
-                }
-            }
-
-            OutlinedTextField(
-                value = body,
-                onValueChange = { body = it.take(BODY_MAX) },
-                modifier = Modifier.fillMaxWidth(),
-                enabled = loaded && !busy,
-                minLines = 3,
-                maxLines = 5,
-                placeholder = { Text("오늘을 한 줄로 남겨보세요") },
-                supportingText = { Text("${body.length}/$BODY_MAX") }
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
-            ) {
-                if (current != null) {
-                    OutlinedButton(onClick = { confirmDelete = true }, enabled = online && !busy) {
-                        Text("삭제")
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(selected.format(DAY_FORMAT), style = MaterialTheme.typography.titleMedium)
+                    if (selected != LocalDate.now()) {
+                        TextButton(onClick = {
+                            month = YearMonth.now()
+                            selected = LocalDate.now()
+                        }) { Text("오늘") }
                     }
                 }
-                Button(
-                    onClick = {
-                        write("저장했어요") {
-                            ReflectionRepo.save(selected, body.trim(), mood, current != null)
-                        }
-                    },
-                    enabled = canSave
-                ) { Text(if (busy) "저장 중..." else "저장") }
-            }
 
-            error?.let {
-                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-            }
-            notice?.let {
-                Text(
-                    it,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                if (!online) {
+                    Text(
+                        "인터넷에 연결되어 있지 않아 회고를 불러오거나 저장할 수 없어요.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.error
+                    )
+                }
+
+                // 기분
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("오늘의 기분", style = MaterialTheme.typography.labelLarge)
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        MOODS.forEach { m ->
+                            MoodButton(
+                                emoji = m.emoji,
+                                label = m.label,
+                                selected = mood == m.value,
+                                enabled = loaded && !busy,
+                                onClick = { mood = if (mood == m.value) null else m.value }
+                            )
+                        }
+                    }
+                    Text(
+                        MOODS.firstOrNull { it.value == mood }?.label ?: "선택해 주세요",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant
+                    )
+                }
+
+                // 감정
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("느낀 감정", style = MaterialTheme.typography.labelLarge)
+                        Text(
+                            "최대 ${EMOTION_MAX}개 · ${emotions.size}개 선택",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant
+                        )
+                    }
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        EMOTIONS.forEach { e ->
+                            val on = e.key in emotions
+                            FilterChip(
+                                selected = on,
+                                enabled = loaded && !busy,
+                                onClick = {
+                                    notice = null
+                                    when {
+                                        on -> emotions = emotions - e.key
+                                        emotions.size >= EMOTION_MAX ->
+                                            notice = "감정은 최대 ${EMOTION_MAX}개까지 고를 수 있어요"
+                                        else -> emotions = emotions + e.key
+                                    }
+                                },
+                                label = { Text("${e.emoji} ${e.label}") }
+                            )
+                        }
+                    }
+                }
+
+                // 한 줄 회고
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("한 줄 회고", style = MaterialTheme.typography.labelLarge)
+                    Surface(
+                        shape = MaterialTheme.shapes.medium,
+                        color = cs.surfaceVariant,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            "💭 ${promptFor(selected)}",
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant
+                        )
+                    }
+                    OutlinedTextField(
+                        value = body,
+                        onValueChange = { body = it.take(BODY_MAX) },
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = loaded && !busy,
+                        minLines = 3,
+                        maxLines = 5,
+                        placeholder = { Text("오늘을 한 줄로 남겨보세요") },
+                        supportingText = { Text("${body.length}/$BODY_MAX") }
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
+                ) {
+                    if (current != null) {
+                        OutlinedButton(onClick = { confirmDelete = true }, enabled = online && !busy) {
+                            Text("삭제")
+                        }
+                    }
+                    Button(
+                        onClick = {
+                            write("저장했어요") {
+                                ReflectionRepo.save(selected, body.trim(), mood, emotions, current != null)
+                            }
+                        },
+                        enabled = canSave
+                    ) { Text(if (busy) "저장 중..." else "저장") }
+                }
+
+                error?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = cs.error)
+                }
+                notice?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                }
             }
         }
 
         DayTripsSection(dayTrips)
 
-        HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
+        HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = cs.outlineVariant)
 
+        // ---- 이번 달 회고 목록 ----
         Column(
             modifier = Modifier.padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -264,13 +415,20 @@ fun ReflectScreen() {
                 !loaded -> Text(
                     "불러오는 중...",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = cs.onSurfaceVariant
                 )
-                items.isEmpty() -> Text(
-                    "이 달에는 아직 회고가 없어요.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                items.isEmpty() -> Column(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text("📝", fontSize = 32.sp)
+                    Text(
+                        "이 달에는 아직 회고가 없어요.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant
+                    )
+                }
                 else -> items.forEach { r ->
                     val date = LocalDate.parse(r.day)
                     val isSel = date == selected
@@ -278,10 +436,7 @@ fun ReflectScreen() {
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(MaterialTheme.shapes.medium)
-                            .background(
-                                if (isSel) MaterialTheme.colorScheme.tertiaryContainer
-                                else androidx.compose.ui.graphics.Color.Transparent
-                            )
+                            .background(if (isSel) cs.tertiaryContainer else Color.Transparent)
                             .clickable { selected = date }
                             .padding(horizontal = 8.dp, vertical = 10.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -291,7 +446,7 @@ fun ReflectScreen() {
                         Text(
                             date.format(DAY_FORMAT),
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = cs.onSurfaceVariant
                         )
                         Text(
                             r.body.ifBlank { "(기분만 기록)" },
@@ -300,6 +455,13 @@ fun ReflectScreen() {
                             overflow = TextOverflow.Ellipsis,
                             style = MaterialTheme.typography.bodyMedium
                         )
+                        if (r.emotions.isNotEmpty()) {
+                            Text(
+                                r.emotions.mapNotNull { k -> EMOTIONS.firstOrNull { it.key == k }?.emoji }
+                                    .joinToString(""),
+                                fontSize = 14.sp
+                            )
+                        }
                     }
                 }
             }
@@ -343,7 +505,6 @@ private fun MoodButton(
         Text(emoji, fontSize = 24.sp)
     }
 }
-
 
 @Composable
 private fun DayTripsSection(trips: List<Trip>) {

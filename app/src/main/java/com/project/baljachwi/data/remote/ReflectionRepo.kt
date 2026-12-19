@@ -12,14 +12,20 @@ data class ReflectionDto(
     val id: String,
     val day: String, // "yyyy-MM-dd"
     val body: String,
-    val mood: Int? = null
+    val mood: Int? = null,
+    val emotions: List<String> = emptyList()
 )
 
 @Serializable
-private data class ReflectionWrite(val day: String, val body: String, val mood: Int?)
+private data class ReflectionWrite(
+    val day: String,
+    val body: String,
+    val mood: Int?,
+    val emotions: List<String>
+)
 
 @Serializable
-private data class ReflectionPatch(val body: String, val mood: Int?)
+private data class ReflectionPatch(val body: String, val mood: Int?, val emotions: List<String>)
 
 /** 하루 회고(daily_reflections). 본인 데이터만 보이도록 서버 보안 규칙이 막아 줌 */
 object ReflectionRepo {
@@ -36,14 +42,14 @@ object ReflectionRepo {
         }.decodeList<ReflectionDto>()
 
     /** 하루 1건. 이미 있으면 수정, 없으면 새로 추가 */
-    suspend fun save(day: LocalDate, body: String, mood: Int?, exists: Boolean) {
+    suspend fun save(day: LocalDate, body: String, mood: Int?, emotions: List<String>, exists: Boolean) {
         val table = Supabase.client.from(TABLE)
         if (exists) {
-            table.update(ReflectionPatch(body, mood)) {
+            table.update(ReflectionPatch(body, mood, emotions)) {
                 filter { eq("day", day.toString()) }
             }
         } else {
-            table.insert(ReflectionWrite(day.toString(), body, mood))
+            table.insert(ReflectionWrite(day.toString(), body, mood, emotions))
         }
     }
 

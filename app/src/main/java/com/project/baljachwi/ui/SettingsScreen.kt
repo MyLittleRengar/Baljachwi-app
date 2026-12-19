@@ -30,11 +30,15 @@ import androidx.compose.ui.Alignment
 import androidx.fragment.app.FragmentActivity
 import com.project.baljachwi.data.AppLock
 import android.Manifest
-import android.app.TimePickerDialog
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import com.project.baljachwi.data.ReflectReminder
 import com.project.baljachwi.tracking.Perms
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.alpha
 
 @Composable
 fun SettingsScreen(onOpenTrash: () -> Unit, onOpenStorage: () -> Unit, onOpenAutomation: () -> Unit) {
@@ -148,24 +152,52 @@ fun SettingsScreen(onOpenTrash: () -> Unit, onOpenStorage: () -> Unit, onOpenAut
                 )
                 Text(if (AppSettings.reflectReminderEnabled) "켜짐" else "꺼짐")
             }
-            val hour = AppSettings.reflectReminderMinutes / 60
-            val minute = AppSettings.reflectReminderMinutes % 60
+            val minutes = AppSettings.reflectReminderMinutes
+            val hour = minutes / 60
+            val minute = minutes % 60
             val timeLabel = "${if (hour < 12) "오전" else "오후"} ${if (hour % 12 == 0) 12 else hour % 12}:${"%02d".format(minute)}"
-            OutlinedButton(
-                enabled = AppSettings.reflectReminderEnabled,
-                onClick = {
-                    TimePickerDialog(
-                        context,
-                        { _, h, m ->
-                            AppSettings.setReflectReminderMinutes(context, h * 60 + m)
-                            ReflectReminder.schedule(context, replace = true)
-                        },
-                        hour,
-                        minute,
-                        false
-                    ).show()
+            val timeEnabled = AppSettings.reflectReminderEnabled
+            var showTimeSheet by remember { mutableStateOf(false) }
+
+            Surface(
+                onClick = { showTimeSheet = true },
+                enabled = timeEnabled,
+                shape = MaterialTheme.shapes.large,
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                modifier = Modifier.fillMaxWidth().alpha(if (timeEnabled) 1f else 0.5f)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Text(
+                            "알림 시각",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(timeLabel, style = MaterialTheme.typography.headlineSmall)
+                    }
+                    Text(
+                        "변경",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary
+                    )
                 }
-            ) { Text("알림 시각 $timeLabel") }
+            }
+
+            if (showTimeSheet) {
+                ReminderTimeSheet(
+                    initialMinutes = minutes,
+                    onDismiss = { showTimeSheet = false },
+                    onConfirm = {
+                        showTimeSheet = false
+                        AppSettings.setReflectReminderMinutes(context, it)
+                        ReflectReminder.schedule(context, replace = true)
+                    }
+                )
+            }
         }
 
         Text("보안", style = MaterialTheme.typography.titleMedium)
