@@ -89,7 +89,9 @@ private val EMOTIONS = listOf(
     Emotion("anxious", "😰", "불안"),
     Emotion("angry", "😤", "짜증"),
     Emotion("sad", "😢", "슬픔"),
-    Emotion("lonely", "🥺", "외로움")
+    Emotion("lonely", "🥺", "외로움"),
+    Emotion("blah", "😒", "별로"),
+    Emotion("mixed_emotions", "🤐", "복잡함")
 )
 
 private val PROMPTS = listOf(
