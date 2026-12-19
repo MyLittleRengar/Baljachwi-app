@@ -41,6 +41,24 @@ object ReflectionRepo {
             order("day", Order.DESCENDING)
         }.decodeList<ReflectionDto>()
 
+    /** 기간(시작·끝 날짜 포함) 안의 회고 */
+    suspend fun range(from: LocalDate, to: LocalDate): List<ReflectionDto> =
+        Supabase.client.from(TABLE).select {
+            filter {
+                gte("day", from.toString())
+                lte("day", to.toString())
+            }
+            order("day", Order.DESCENDING)
+        }.decodeList<ReflectionDto>()
+
+    /** 지정한 날짜들의 회고 */
+    suspend fun days(days: List<LocalDate>): List<ReflectionDto> {
+        if (days.isEmpty()) return emptyList()
+        return Supabase.client.from(TABLE).select {
+            filter { isIn("day", days.map { it.toString() }) }
+        }.decodeList<ReflectionDto>()
+    }
+
     /** 하루 1건. 이미 있으면 수정, 없으면 새로 추가 */
     suspend fun save(day: LocalDate, body: String, mood: Int?, emotions: List<String>, exists: Boolean) {
         val table = Supabase.client.from(TABLE)

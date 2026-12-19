@@ -60,6 +60,17 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.roundToInt
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Duration.Companion.milliseconds
 
 private const val BODY_MAX = 200
 private const val EMOTION_MAX = 3
@@ -177,6 +188,62 @@ fun ReflectScreen() {
         allTrips.filter { it.startedAt in start until end }.sortedBy { it.startedAt }
     }
 
+    // 날짜를 눌렀을 때 그 날짜로 이동하고 화면을 맨 위로 올림
+    val pageScroll = rememberScrollState()
+    val jumpTo: (LocalDate) -> Unit = { date ->
+        month = YearMonth.from(date)
+        selected = date
+        notice = null
+        scope.launch { pageScroll.animateScrollTo(0) }
+    }
+
+    // 지난 오늘: 1개월 전, 1~5년 전 같은 날짜의 기록
+    val pastDates = remember(selected) { pastTargets(selected) }
+    var pastRows by remember { mutableStateOf<List<ReflectionDto>>(emptyList()) }
+    var pastLoaded by remember { mutableStateOf(false) }
+    LaunchedEffect(pastDates, online) {
+        pastLoaded = false
+        pastRows = if (online) {
+            try {
+                ReflectionRepo.days(pastDates.map { it.date })
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                emptyList()
+            }
+        } else {
+            emptyList()
+        }
+        pastLoaded = true
+    }
+    val pastEntries = remember(pastDates, pastRows, allTrips) {
+        val zone = ZoneId.systemDefault()
+        pastDates.map { t ->
+            val start = t.date.atStartOfDay(zone).toInstant().toEpochMilli()
+            val end = t.date.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+            PastEntry(
+                label = t.label,
+                date = t.date,
+                reflection = pastRows.firstOrNull { it.day == t.date.toString() },
+                trips = allTrips.filter { it.startedAt in start until end }
+            )
+        }.filter { it.reflection != null || it.trips.isNotEmpty() }
+    }
+
+    // 올해의 기분 히트맵
+    var heatYear by rememberSaveable { mutableIntStateOf(LocalDate.now().year) }
+    var heatRows by remember { mutableStateOf<List<ReflectionDto>>(emptyList()) }
+    LaunchedEffect(heatYear, online, items) {
+        if (!online) return@LaunchedEffect
+        try {
+            heatRows = ReflectionRepo.range(LocalDate.of(heatYear, 1, 1), LocalDate.of(heatYear, 12, 31))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // 실패하면 이전 값을 그대로 보여줌
+        }
+    }
+
     // 날짜를 고르거나 저장된 내용이 바뀌면 입력칸을 맞춘다
     var body by remember(selected, current?.id, current?.body, current?.mood, current?.emotions) {
         mutableStateOf(current?.body ?: "")
@@ -213,7 +280,7 @@ fun ReflectScreen() {
     }
 
     Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 16.dp),
+        modifier = Modifier.fillMaxSize().verticalScroll(pageScroll).padding(vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         // ---- 상단 요약 카드 ----
@@ -405,6 +472,15 @@ fun ReflectScreen() {
 
         DayTripsSection(dayTrips)
 
+        PastEntriesSection(pastEntries, pastLoaded, jumpTo)
+
+        YearHeatmapSection(
+            year = heatYear,
+            rows = heatRows,
+            onYearChange = { heatYear = it },
+            onPick = jumpTo
+        )
+
         HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = cs.outlineVariant)
 
         // ---- 이번 달 회고 목록 ----
@@ -439,7 +515,7 @@ fun ReflectScreen() {
                             .fillMaxWidth()
                             .clip(MaterialTheme.shapes.medium)
                             .background(if (isSel) cs.tertiaryContainer else Color.Transparent)
-                            .clickable { selected = date }
+                            .clickable { jumpTo(date) }
                             .padding(horizontal = 8.dp, vertical = 10.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -562,6 +638,243 @@ private fun DayTripsSection(trips: List<Trip>) {
                         style = MaterialTheme.typography.bodyMedium
                     )
                 }
+            }
+        }
+    }
+}
+
+
+private data class PastTarget(val label: String, val date: LocalDate)
+
+private data class PastEntry(
+    val label: String,
+    val date: LocalDate,
+    val reflection: ReflectionDto?,
+    val trips: List<Trip>
+)
+
+/** 선택한 날 기준 1개월 전, 1~5년 전 같은 날짜 (없는 날짜는 건너뜀) */
+private fun pastTargets(day: LocalDate): List<PastTarget> = buildList {
+    val monthAgo = day.minusMonths(1)
+    if (monthAgo.dayOfMonth == day.dayOfMonth) add(PastTarget("1개월 전", monthAgo))
+    for (k in 1..5) {
+        val past = day.minusYears(k.toLong())
+        if (past.dayOfMonth == day.dayOfMonth) add(PastTarget("${k}년 전", past))
+    }
+}
+
+@Composable
+private fun PastEntriesSection(
+    entries: List<PastEntry>,
+    loaded: Boolean,
+    onPick: (LocalDate) -> Unit
+) {
+    val cs = MaterialTheme.colorScheme
+    Column(
+        modifier = Modifier.padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text("지난 오늘", style = MaterialTheme.typography.titleMedium)
+        when {
+            !loaded -> Text(
+                "불러오는 중...",
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant
+            )
+            entries.isEmpty() -> Column(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text("🕰️", fontSize = 32.sp)
+                Text(
+                    "같은 날의 지난 기록이 아직 없어요.\n오늘 남긴 회고는 내년 오늘 여기서 다시 볼 수 있어요.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant
+                )
+            }
+            else -> entries.forEach { e ->
+                val r = e.reflection
+                val mood = MOODS.firstOrNull { it.value == r?.mood }
+                val done = e.trips.filter { it.endedAt != null }
+                val total = done.sumOf { it.distanceMeters ?: 0.0 }
+                Card(
+                    onClick = { onPick(e.date) },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = cs.surfaceContainerLow)
+                ) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(e.label, style = MaterialTheme.typography.labelLarge)
+                            Text(
+                                "${e.date.year}년 ${e.date.format(DAY_FORMAT)}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurfaceVariant
+                            )
+                        }
+                        if (r != null && (r.body.isNotBlank() || mood != null || r.emotions.isNotEmpty())) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(mood?.emoji ?: "📝", fontSize = 20.sp)
+                                Text(
+                                    r.body.ifBlank { mood?.label ?: "감정만 기록" },
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                            }
+                            if (r.emotions.isNotEmpty()) {
+                                Text(
+                                    r.emotions.mapNotNull { k ->
+                                        EMOTIONS.firstOrNull { it.key == k }?.let { "${it.emoji} ${it.label}" }
+                                    }.joinToString("   "),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = cs.onSurfaceVariant
+                                )
+                            }
+                        } else {
+                            Text(
+                                "이 날은 회고를 남기지 않았어요.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurfaceVariant
+                            )
+                        }
+                        if (e.trips.isNotEmpty()) {
+                            Text(
+                                "발자취 ${e.trips.size}개 · ${formatDistance(total)}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private val HEAT_COLORS = listOf(
+    Color(0xFFEF6B6B),
+    Color(0xFFF2A65A),
+    Color(0xFFF2D46B),
+    Color(0xFF8FD18B),
+    Color(0xFF3FB97A)
+)
+
+@Composable
+private fun YearHeatmapSection(
+    year: Int,
+    rows: List<ReflectionDto>,
+    onYearChange: (Int) -> Unit,
+    onPick: (LocalDate) -> Unit
+) {
+    val cs = MaterialTheme.colorScheme
+    val today = remember { LocalDate.now() }
+    val byDay = remember(rows) { rows.associateBy { it.day } }
+    val first = LocalDate.of(year, 1, 1)
+    val offset = first.dayOfWeek.value % 7 // 일요일 = 0
+    val total = first.lengthOfYear()
+    val cols = (offset + total + 6) / 7
+    val cell = 14.dp
+    val gap = 3.dp
+    val step = cell + gap
+    val scroll = rememberScrollState()
+
+    // 올해는 최근 달이 보이도록 오른쪽 끝에서 시작
+    LaunchedEffect(year) {
+        val max = withTimeoutOrNull(500.milliseconds) { snapshotFlow { scroll.maxValue }.first { it > 0 } }
+        if (max != null) scroll.scrollTo(if (year == today.year) max else 0)
+    }
+
+    val rated = rows.mapNotNull { it.mood }
+    val avgText = if (rated.isEmpty()) {
+        null
+    } else {
+        val avg = rated.average()
+        val m = MOODS[(avg.roundToInt() - 1).coerceIn(0, 4)]
+        "평균 ${m.emoji} ${String.format(Locale.US, "%.1f", avg)}"
+    }
+
+    Column(
+        modifier = Modifier.padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                if (year == today.year) "올해의 기분" else "${year}년의 기분",
+                style = MaterialTheme.typography.titleMedium
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = { onYearChange(year - 1) }) { Text("‹") }
+                Text("$year", style = MaterialTheme.typography.labelLarge)
+                TextButton(onClick = { onYearChange(year + 1) }, enabled = year < today.year) { Text("›") }
+            }
+        }
+        Text(
+            listOfNotNull("${rows.size}일 기록", avgText).joinToString("  ·  "),
+            style = MaterialTheme.typography.bodySmall,
+            color = cs.onSurfaceVariant
+        )
+
+        Column(
+            modifier = Modifier.horizontalScroll(scroll),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            // 월 표시
+            Box(Modifier.width(step * cols).height(14.dp)) {
+                (1..12).forEach { m ->
+                    val col = (offset + LocalDate.of(year, m, 1).dayOfYear - 1) / 7
+                    Text(
+                        "${m}월",
+                        modifier = Modifier.offset(x = step * col),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.onSurfaceVariant,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+            }
+            // 주(열) × 요일(행) 칸
+            Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+                for (col in 0 until cols) {
+                    Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+                        for (row in 0..6) {
+                            val idx = col * 7 + row - offset
+                            if (idx !in 0..<total) {
+                                Spacer(Modifier.size(cell))
+                            } else {
+                                val date = first.plusDays(idx.toLong())
+                                val r = byDay[date.toString()]
+                                val mood = r?.mood
+                                val color = when {
+                                    r == null -> cs.surfaceVariant.copy(alpha = if (date.isAfter(today)) 0.4f else 1f)
+                                    mood == null -> cs.primaryContainer
+                                    else -> HEAT_COLORS[(mood - 1).coerceIn(0, 4)]
+                                }
+                                Box(
+                                    Modifier
+                                        .size(cell)
+                                        .clip(RoundedCornerShape(3.dp))
+                                        .background(color)
+                                        .then(if (r != null) Modifier.clickable { onPick(date) } else Modifier)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 범례
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("기분", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+            MOODS.forEachIndexed { i, m ->
+                Box(Modifier.size(12.dp).clip(RoundedCornerShape(3.dp)).background(HEAT_COLORS[i]))
+                Text(m.emoji, fontSize = 12.sp)
             }
         }
     }
