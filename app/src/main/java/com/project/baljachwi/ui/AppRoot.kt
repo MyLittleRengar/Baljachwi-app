@@ -65,6 +65,7 @@ private fun SignedInRoot() {
     var showTrash by rememberSaveable { mutableStateOf(false) }
     var showStorage by rememberSaveable { mutableStateOf(false) }
     var showAutomation by rememberSaveable { mutableStateOf(false) }
+    var showReport by rememberSaveable { mutableStateOf(false) }
 
     // 알림에서 들어온 경우 해당 탭으로 이동
     LaunchedEffect(LaunchTarget.tab) {
@@ -106,6 +107,10 @@ private fun SignedInRoot() {
                 onBack = { detailTripId = null },
                 onEdit = { editTripId = id }
             )
+        }
+        showReport -> {
+            BackHandler { showReport = false }
+            ReportScreen(onBack = { showReport = false })
         }
         showAutomation -> {
             BackHandler { showAutomation = false }
@@ -154,7 +159,7 @@ private fun SignedInRoot() {
                     1 -> MainScreen()
                     2 -> TripListScreen(onOpen = { detailTripId = it })
                     3 -> SummaryScreen()
-                    4 -> ReflectScreen()
+                    4 -> ReflectScreen(onOpenReport = { showReport = true })
                     else -> SettingsScreen(
                         onOpenTrash = { showTrash = true },
                         onOpenStorage = { showStorage = true },

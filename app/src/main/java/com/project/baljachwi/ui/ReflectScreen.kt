@@ -66,18 +66,20 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration.Companion.milliseconds
+import com.project.baljachwi.data.remote.StreakDto
 
 private const val BODY_MAX = 200
 private const val EMOTION_MAX = 3
 
-private data class Mood(val value: Int, val emoji: String, val label: String)
+internal data class Mood(val value: Int, val emoji: String, val label: String)
 
-private val MOODS = listOf(
+internal val MOODS = listOf(
     Mood(1, "😞", "힘들어요"),
     Mood(2, "😕", "별로예요"),
     Mood(3, "😐", "보통이에요"),
@@ -86,9 +88,9 @@ private val MOODS = listOf(
 )
 
 /** key는 서버에 저장되는 값이라 바꾸지 않는다 */
-private data class Emotion(val key: String, val emoji: String, val label: String)
+internal data class Emotion(val key: String, val emoji: String, val label: String)
 
-private val EMOTIONS = listOf(
+internal val EMOTIONS = listOf(
     Emotion("joy", "😊", "기쁨"),
     Emotion("excited", "🥰", "설렘"),
     Emotion("calm", "😌", "평온"),
@@ -124,12 +126,12 @@ private val PROMPTS = listOf(
 private fun promptFor(day: LocalDate): String =
     PROMPTS[Math.floorMod(day.toEpochDay(), PROMPTS.size.toLong()).toInt()]
 
-private val DAY_FORMAT = DateTimeFormatter.ofPattern("M월 d일 (E)", Locale.KOREA)
+internal val DAY_FORMAT = DateTimeFormatter.ofPattern("M월 d일 (E)", Locale.KOREA)
 
 private data class MonthStats(val days: Int, val avgMood: Double?, val topEmotion: Emotion?)
 
 @Composable
-fun ReflectScreen() {
+fun ReflectScreen(onOpenReport: () -> Unit = {}) {
     val scope = rememberCoroutineScope()
     val online by rememberIsOnline()
     val cs = MaterialTheme.colorScheme
@@ -230,6 +232,19 @@ fun ReflectScreen() {
         }.filter { it.reflection != null || it.trips.isNotEmpty() }
     }
 
+    // 연속 기록 (회고를 저장·삭제할 때마다 다시 계산)
+    var streak by remember { mutableStateOf<StreakDto?>(null) }
+    LaunchedEffect(online, items) {
+        if (!online) return@LaunchedEffect
+        try {
+            streak = ReflectionRepo.streaks(LocalDate.now())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // 실패하면 이전 값을 그대로 보여줌
+        }
+    }
+
     // 올해의 기분 히트맵
     var heatYear by rememberSaveable { mutableIntStateOf(LocalDate.now().year) }
     var heatRows by remember { mutableStateOf<List<ReflectionDto>>(emptyList()) }
@@ -292,11 +307,32 @@ fun ReflectScreen() {
             )
         ) {
             Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("${month.year}년 ${month.monthValue}월", style = MaterialTheme.typography.bodySmall)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("${month.year}년 ${month.monthValue}월", style = MaterialTheme.typography.bodySmall)
+                    TextButton(
+                        onClick = onOpenReport,
+                        colors = ButtonDefaults.textButtonColors(contentColor = cs.onSecondaryContainer)
+                    ) { Text("📖 회고록") }
+                }
                 Text(
                     if (stats.days > 0) "${stats.days}일 기록했어요" else "이번 달 첫 회고를 남겨보세요",
                     style = MaterialTheme.typography.titleLarge
                 )
+                streak?.takeIf { it.total > 0 }?.let { s ->
+                    Text("🔥 ${s.current}일 연속 기록", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        (when {
+                            !s.writtenToday && s.current > 0 -> "오늘 쓰면 ${s.current + 1}일째예요"
+                            !s.writtenToday -> "오늘 쓰면 연속 기록이 시작돼요"
+                            else -> "오늘 기록 완료"
+                        }) + "  ·  최장 ${s.longest}일  ·  총 ${s.total}일",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
                 if (stats.days > 0) {
                     val parts = buildList {
                         stats.avgMood?.let { avg ->
