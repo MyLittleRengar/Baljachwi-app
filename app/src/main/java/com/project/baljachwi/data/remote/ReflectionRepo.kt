@@ -56,6 +56,35 @@ object ReflectionRepo {
             order("day", Order.DESCENDING)
         }.decodeList<ReflectionDto>()
 
+    /** 내 모든 회고(날짜순). 한 번에 1000건 제한이 있어서 해마다 나눠서 가져옴 */
+    suspend fun all(): List<ReflectionDto> {
+        val first = Supabase.client.from(TABLE).select {
+            order("day", Order.ASCENDING)
+            limit(1)
+        }.decodeList<ReflectionDto>().firstOrNull() ?: return emptyList()
+        val startYear = LocalDate.parse(first.day).year
+        val out = mutableListOf<ReflectionDto>()
+        for (y in startYear..maxOf(startYear, LocalDate.now().year)) {
+            out += range(LocalDate.of(y, 1, 1), LocalDate.of(y, 12, 31))
+        }
+        return out.sortedBy { it.day }
+    }
+
+    /** 백업 파일의 회고를 저장. 같은 날짜가 있으면 수정, 없으면 추가 */
+    suspend fun importRows(rows: List<BackupRow>) {
+        val existing = all().map { it.day }.toSet()
+        val table = Supabase.client.from(TABLE)
+        val [updates, inserts] = rows.partition { it.day in existing }
+        inserts.chunked(200).forEach { chunk ->
+            table.insert(chunk.map { ReflectionWrite(it.day, it.body, it.mood, it.emotions) })
+        }
+        updates.forEach { r ->
+            table.update(ReflectionPatch(r.body, r.mood, r.emotions)) {
+                filter { eq("day", r.day) }
+            }
+        }
+    }
+
     /** 연속 기록 현황. 어제까지 이어지고 있으면 오늘 안 썼어도 끊기지 않은 것으로 계산됨 */
     suspend fun streaks(today: LocalDate): StreakDto =
         Supabase.client.postgrest

@@ -200,6 +200,15 @@ fun SettingsScreen(onOpenTrash: () -> Unit, onOpenStorage: () -> Unit, onOpenAut
             }
         }
 
+        Text("데이터", style = MaterialTheme.typography.titleMedium)
+
+        SettingGroup(
+            title = "회고 백업",
+            description = "회고를 파일로 내보내거나, 내보낸 JSON 백업 파일을 다시 가져와요. 웹에서 만든 백업 파일도 가져올 수 있어요."
+        ) {
+            ReflectBackupButtons()
+        }
+
         Text("보안", style = MaterialTheme.typography.titleMedium)
 
         SettingGroup(
