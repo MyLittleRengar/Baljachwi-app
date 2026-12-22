@@ -131,7 +131,11 @@ internal val DAY_FORMAT = DateTimeFormatter.ofPattern("M월 d일 (E)", Locale.KO
 private data class MonthStats(val days: Int, val avgMood: Double?, val topEmotion: Emotion?)
 
 @Composable
-fun ReflectScreen(onOpenReport: () -> Unit = {}, onOpenInsights: () -> Unit = {}) {
+fun ReflectScreen(
+    onOpenReport: () -> Unit = {},
+    onOpenInsights: () -> Unit = {},
+    onOpenTrip: (String) -> Unit = {}
+) {
     val scope = rememberCoroutineScope()
     val online by rememberIsOnline()
     val cs = MaterialTheme.colorScheme
@@ -145,6 +149,15 @@ fun ReflectScreen(onOpenReport: () -> Unit = {}, onOpenInsights: () -> Unit = {}
     var error by remember { mutableStateOf<String?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
+
+    // 기록 상세 등에서 날짜를 지정해 열었다면 그 날짜를 선택
+    LaunchedEffect(LaunchTarget.reflectDay) {
+        LaunchTarget.reflectDay?.let { d ->
+            month = YearMonth.from(d)
+            selected = d
+            LaunchTarget.reflectDay = null
+        }
+    }
 
     // 오프라인에서도 쓸 수 있도록 기기에 먼저 저장하고, 인터넷이 연결되면 서버와 맞춘다
     var syncTick by remember { mutableIntStateOf(0) }
@@ -525,7 +538,7 @@ fun ReflectScreen(onOpenReport: () -> Unit = {}, onOpenInsights: () -> Unit = {}
             }
         }
 
-        DayTripsSection(dayTrips)
+        DayTripsSection(dayTrips, onOpenTrip)
 
         PastEntriesSection(pastEntries, pastLoaded, jumpTo)
 
@@ -640,7 +653,7 @@ private fun MoodButton(
 }
 
 @Composable
-private fun DayTripsSection(trips: List<Trip>) {
+private fun DayTripsSection(trips: List<Trip>, onOpenTrip: (String) -> Unit) {
     val cs = MaterialTheme.colorScheme
     val zone = remember { ZoneId.systemDefault() }
     val timeFormat = remember { DateTimeFormatter.ofPattern("HH:mm", Locale.KOREA) }
@@ -666,7 +679,7 @@ private fun DayTripsSection(trips: List<Trip>) {
             )
             trips.forEach { t ->
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                    modifier = Modifier.fillMaxWidth().clickable { onOpenTrip(t.id) }.padding(vertical = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {

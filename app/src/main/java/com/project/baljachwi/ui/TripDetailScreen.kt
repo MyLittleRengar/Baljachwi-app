@@ -44,9 +44,25 @@ import kotlinx.coroutines.withContext
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
+import com.project.baljachwi.data.remote.ReflectionDto
+import com.project.baljachwi.data.remote.ReflectionRepo
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 
 @Composable
-fun TripDetailScreen(tripId: String, onBack: () -> Unit, onEdit: () -> Unit) {
+fun TripDetailScreen(
+    tripId: String,
+    onBack: () -> Unit,
+    onEdit: () -> Unit,
+    onOpenReflect: (LocalDate) -> Unit = {}
+) {
     val context = LocalContext.current
     val db = remember { BaljachwiDatabase.get(context) }
     val scope = rememberCoroutineScope()
@@ -70,6 +86,13 @@ fun TripDetailScreen(tripId: String, onBack: () -> Unit, onEdit: () -> Unit) {
     var showActivity by remember { mutableStateOf(false) }
     var showExport by remember { mutableStateOf(false) }
     var showMerge by remember { mutableStateOf(false) }
+
+    // 이 기록이 시작된 날의 회고 (기기에 저장된 회고라 오프라인에서도 보임)
+    var dayReflection by remember { mutableStateOf<ReflectionDto?>(null) }
+    val tripDay = trip?.let { Instant.ofEpochMilli(it.startedAt).atZone(ZoneId.systemDefault()).toLocalDate() }
+    LaunchedEffect(tripDay) {
+        dayReflection = tripDay?.let { d -> runCatching { ReflectionRepo.days(listOf(d)).firstOrNull() }.getOrNull() }
+    }
 
     fun saveExport(uri: Uri?, format: ExportFormat) {
         val t = trip ?: return
@@ -169,6 +192,38 @@ fun TripDetailScreen(tripId: String, onBack: () -> Unit, onEdit: () -> Unit) {
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.padding(horizontal = 16.dp)
                 )
+            }
+            tripDay?.let { day ->
+                val r = dayReflection
+                val mood = MOODS.firstOrNull { it.value == r?.mood }
+                Surface(
+                    onClick = { onOpenReflect(day) },
+                    shape = MaterialTheme.shapes.medium,
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(mood?.emoji ?: "📝", fontSize = 20.sp)
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                "이 날의 회고 · ${day.format(DAY_FORMAT)}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                r?.body?.ifBlank { mood?.label ?: "감정만 기록했어요" } ?: "아직 회고가 없어요. 눌러서 남겨보세요",
+                                style = MaterialTheme.typography.bodyMedium,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Text("›")
+                    }
+                }
             }
             if (markers.isEmpty()) {
                 Box(

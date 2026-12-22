@@ -106,7 +106,11 @@ private fun SignedInRoot() {
             TripDetailScreen(
                 tripId = id,
                 onBack = { detailTripId = null },
-                onEdit = { editTripId = id }
+                onEdit = { editTripId = id },
+                onOpenReflect = { date ->
+                    LaunchTarget.reflectDay = date
+                    LaunchTarget.tab = LaunchTarget.TAB_REFLECT
+                }
             )
         }
         showInsights -> {
@@ -166,7 +170,8 @@ private fun SignedInRoot() {
                     3 -> SummaryScreen()
                     4 -> ReflectScreen(
                         onOpenReport = { showReport = true },
-                        onOpenInsights = { showInsights = true }
+                        onOpenInsights = { showInsights = true },
+                        onOpenTrip = { detailTripId = it }
                     )
                     else -> SettingsScreen(
                         onOpenTrash = { showTrash = true },
