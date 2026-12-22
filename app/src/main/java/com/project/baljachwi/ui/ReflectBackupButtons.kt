@@ -36,7 +36,6 @@ import java.time.LocalDate
 fun ReflectBackupButtons() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val online by rememberIsOnline()
 
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
@@ -127,27 +126,20 @@ fun ReflectBackupButtons() {
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (!online) {
-            Text(
-                "인터넷에 연결되어 있지 않아 지금은 내보내거나 가져올 수 없어요.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error
-            )
-        }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { export("md") }, enabled = online && !busy, modifier = Modifier.weight(1f)) {
+            OutlinedButton(onClick = { export("md") }, enabled = !busy, modifier = Modifier.weight(1f)) {
                 Text("마크다운")
             }
-            OutlinedButton(onClick = { export("csv") }, enabled = online && !busy, modifier = Modifier.weight(1f)) {
+            OutlinedButton(onClick = { export("csv") }, enabled = !busy, modifier = Modifier.weight(1f)) {
                 Text("CSV")
             }
-            OutlinedButton(onClick = { export("json") }, enabled = online && !busy, modifier = Modifier.weight(1f)) {
+            OutlinedButton(onClick = { export("json") }, enabled = !busy, modifier = Modifier.weight(1f)) {
                 Text("JSON 백업")
             }
         }
         OutlinedButton(
             onClick = { openFile.launch(arrayOf("application/json", "text/plain", "*/*")) },
-            enabled = online && !busy,
+            enabled = !busy,
             modifier = Modifier.fillMaxWidth()
         ) { Text("백업 파일 가져오기") }
         message?.let {

@@ -25,6 +25,7 @@ class BaljachwiApp : Application() {
         if (BuildConfig.DEBUG) logKeyHash() // 키 해시 등록 후 삭제해도 됨
         SyncWorker.schedulePeriodic(this)
         com.project.baljachwi.data.ReflectReminder.sync(this)
+        com.project.baljachwi.data.remote.ReflectionRepo.init(this)
         SyncWorker.enqueueNow(this)
         if (com.project.baljachwi.data.BackupManager.folderUri(this) != null) {
             com.project.baljachwi.data.BackupWorker.schedule(this)

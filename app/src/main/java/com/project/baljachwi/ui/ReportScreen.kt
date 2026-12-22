@@ -190,11 +190,6 @@ fun ReportScreen(onBack: () -> Unit) {
     var sharing by remember { mutableStateOf(false) }
 
     LaunchedEffect(from, to, online) {
-        if (!online) {
-            rows = emptyList()
-            loaded = true
-            return@LaunchedEffect
-        }
         loaded = false
         try {
             rows = ReflectionRepo.range(from, to)
@@ -284,13 +279,6 @@ fun ReportScreen(onBack: () -> Unit) {
                 TextButton(onClick = { move(1) }, enabled = !atLatest) { Text("›") }
             }
 
-            if (!online) {
-                Text(
-                    "인터넷에 연결되어 있지 않아 회고를 불러올 수 없어요.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error
-                )
-            }
             error?.let {
                 Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
             }

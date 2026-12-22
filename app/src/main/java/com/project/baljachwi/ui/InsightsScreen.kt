@@ -225,10 +225,6 @@ fun InsightsScreen(onBack: () -> Unit) {
 
     // 최근 1년치 회고를 가져온 뒤 기간별로 거른다
     LaunchedEffect(online) {
-        if (!online) {
-            loaded = true
-            return@LaunchedEffect
-        }
         loaded = false
         try {
             val today = LocalDate.now()

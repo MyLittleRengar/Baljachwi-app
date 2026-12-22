@@ -146,12 +146,25 @@ fun ReflectScreen(onOpenReport: () -> Unit = {}, onOpenInsights: () -> Unit = {}
     var notice by remember { mutableStateOf<String?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
 
-    // 달이 바뀌거나 인터넷이 연결되면 그 달의 회고를 가져온다
-    LaunchedEffect(month, online) {
-        if (!online) {
-            loaded = true
-            return@LaunchedEffect
+    // 오프라인에서도 쓸 수 있도록 기기에 먼저 저장하고, 인터넷이 연결되면 서버와 맞춘다
+    var syncTick by remember { mutableIntStateOf(0) }
+    var pending by remember { mutableIntStateOf(0) }
+    LaunchedEffect(online) {
+        if (online) {
+            try {
+                ReflectionRepo.sync()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // 실패하면 다음에 다시 시도
+            }
+            syncTick++
         }
+        pending = ReflectionRepo.pendingCount()
+    }
+
+    // 달이 바뀌거나 동기화가 끝나면 그 달의 회고를 기기에서 읽는다
+    LaunchedEffect(month, syncTick) {
         loaded = false
         try {
             items = ReflectionRepo.month(month)
@@ -159,7 +172,7 @@ fun ReflectScreen(onOpenReport: () -> Unit = {}, onOpenInsights: () -> Unit = {}
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            error = "회고를 불러오지 못했어요. 인터넷 연결을 확인해 주세요"
+            error = "회고를 불러오지 못했어요"
         }
         loaded = true
     }
@@ -203,17 +216,13 @@ fun ReflectScreen(onOpenReport: () -> Unit = {}, onOpenInsights: () -> Unit = {}
     val pastDates = remember(selected) { pastTargets(selected) }
     var pastRows by remember { mutableStateOf<List<ReflectionDto>>(emptyList()) }
     var pastLoaded by remember { mutableStateOf(false) }
-    LaunchedEffect(pastDates, online) {
+    LaunchedEffect(pastDates, syncTick) {
         pastLoaded = false
-        pastRows = if (online) {
-            try {
-                ReflectionRepo.days(pastDates.map { it.date })
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                emptyList()
-            }
-        } else {
+        pastRows = try {
+            ReflectionRepo.days(pastDates.map { it.date })
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
             emptyList()
         }
         pastLoaded = true
@@ -234,8 +243,7 @@ fun ReflectScreen(onOpenReport: () -> Unit = {}, onOpenInsights: () -> Unit = {}
 
     // 연속 기록 (회고를 저장·삭제할 때마다 다시 계산)
     var streak by remember { mutableStateOf<StreakDto?>(null) }
-    LaunchedEffect(online, items) {
-        if (!online) return@LaunchedEffect
+    LaunchedEffect(items) {
         try {
             streak = ReflectionRepo.streaks(LocalDate.now())
         } catch (e: CancellationException) {
@@ -248,8 +256,7 @@ fun ReflectScreen(onOpenReport: () -> Unit = {}, onOpenInsights: () -> Unit = {}
     // 올해의 기분 히트맵
     var heatYear by rememberSaveable { mutableIntStateOf(LocalDate.now().year) }
     var heatRows by remember { mutableStateOf<List<ReflectionDto>>(emptyList()) }
-    LaunchedEffect(heatYear, online, items) {
-        if (!online) return@LaunchedEffect
+    LaunchedEffect(heatYear, items) {
         try {
             heatRows = ReflectionRepo.range(LocalDate.of(heatYear, 1, 1), LocalDate.of(heatYear, 12, 31))
         } catch (e: CancellationException) {
@@ -272,7 +279,7 @@ fun ReflectScreen(onOpenReport: () -> Unit = {}, onOpenInsights: () -> Unit = {}
     val dirty = body != (current?.body ?: "") ||
             mood != current?.mood ||
             emotions != (current?.emotions ?: emptyList<String>())
-    val canSave = online && loaded && !busy && dirty &&
+    val canSave = loaded && !busy && dirty &&
             (body.isNotBlank() || mood != null || emotions.isNotEmpty())
 
     fun write(okMessage: String, block: suspend () -> Unit) {
@@ -283,11 +290,12 @@ fun ReflectScreen(onOpenReport: () -> Unit = {}, onOpenInsights: () -> Unit = {}
             try {
                 block()
                 items = ReflectionRepo.month(month)
+                pending = ReflectionRepo.pendingCount()
                 notice = okMessage
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                error = "처리하지 못했어요. 인터넷 연결을 확인해 주세요"
+                error = "처리하지 못했어요. 잠시 후 다시 시도해 주세요"
             } finally {
                 busy = false
             }
@@ -391,11 +399,16 @@ fun ReflectScreen(onOpenReport: () -> Unit = {}, onOpenInsights: () -> Unit = {}
                     }
                 }
 
-                if (!online) {
+                if (!online || pending > 0) {
                     Text(
-                        "인터넷에 연결되어 있지 않아 회고를 불러오거나 저장할 수 없어요.",
+                        if (!online) {
+                            "인터넷이 없어도 쓸 수 있어요. 연결되면 자동으로 서버에 저장돼요." +
+                                    (if (pending > 0) " (대기 ${pending}건)" else "")
+                        } else {
+                            "서버에 저장하는 중이에요 (대기 ${pending}건)"
+                        },
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.error
+                        color = cs.onSurfaceVariant
                     )
                 }
 
@@ -489,7 +502,7 @@ fun ReflectScreen(onOpenReport: () -> Unit = {}, onOpenInsights: () -> Unit = {}
                     horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
                 ) {
                     if (current != null) {
-                        OutlinedButton(onClick = { confirmDelete = true }, enabled = online && !busy) {
+                        OutlinedButton(onClick = { confirmDelete = true }, enabled = !busy) {
                             Text("삭제")
                         }
                     }
