@@ -131,7 +131,7 @@ internal val DAY_FORMAT = DateTimeFormatter.ofPattern("M월 d일 (E)", Locale.KO
 private data class MonthStats(val days: Int, val avgMood: Double?, val topEmotion: Emotion?)
 
 @Composable
-fun ReflectScreen(onOpenReport: () -> Unit = {}) {
+fun ReflectScreen(onOpenReport: () -> Unit = {}, onOpenInsights: () -> Unit = {}) {
     val scope = rememberCoroutineScope()
     val online by rememberIsOnline()
     val cs = MaterialTheme.colorScheme
@@ -313,10 +313,16 @@ fun ReflectScreen(onOpenReport: () -> Unit = {}) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text("${month.year}년 ${month.monthValue}월", style = MaterialTheme.typography.bodySmall)
-                    TextButton(
-                        onClick = onOpenReport,
-                        colors = ButtonDefaults.textButtonColors(contentColor = cs.onSecondaryContainer)
-                    ) { Text("📖 회고록") }
+                    Row {
+                        TextButton(
+                            onClick = onOpenInsights,
+                            colors = ButtonDefaults.textButtonColors(contentColor = cs.onSecondaryContainer)
+                        ) { Text("🔍 인사이트") }
+                        TextButton(
+                            onClick = onOpenReport,
+                            colors = ButtonDefaults.textButtonColors(contentColor = cs.onSecondaryContainer)
+                        ) { Text("📖 회고록") }
+                    }
                 }
                 Text(
                     if (stats.days > 0) "${stats.days}일 기록했어요" else "이번 달 첫 회고를 남겨보세요",
