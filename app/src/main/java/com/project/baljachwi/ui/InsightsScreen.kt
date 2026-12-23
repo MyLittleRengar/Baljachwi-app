@@ -50,6 +50,8 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Locale
+import com.project.baljachwi.data.remote.ChagokRepo
+import com.project.baljachwi.data.remote.ChagokTx
 
 // ---------- 자주 나온 말 (웹과 같은 방식) ----------
 
@@ -129,6 +131,8 @@ private val WEEKDAYS = listOf("일", "월", "화", "수", "목", "금", "토")
 private data class WeekdayStat(val label: String, val avg: Double?, val n: Int, val best: Boolean)
 private data class EmotionMood(val key: String, val avg: Double, val n: Int)
 
+private data class SpendingMood(val highAvg: Double?, val highN: Int, val lowAvg: Double?, val lowN: Int)
+
 private data class Insights(
     val ratedDays: Int,
     val weekday: List<WeekdayStat>,
@@ -138,12 +142,13 @@ private data class Insights(
     val stillN: Int,
     val emotionMoods: List<EmotionMood>,
     val words: List<Pair<String, Int>>,
+    val spending: SpendingMood?,
     val highlights: List<String>
 )
 
 private fun fix(v: Double): String = String.format(Locale.US, "%.1f", v)
 
-private fun buildInsights(rows: List<ReflectionDto>, trips: List<Trip>, days: Int): Insights {
+private fun buildInsights(rows: List<ReflectionDto>, trips: List<Trip>, days: Int, txs: List<ChagokTx>?): Insights {
     val zone = ZoneId.systemDefault()
     val cutoff = LocalDate.now().minusDays((days - 1).toLong()).toString()
     val refl = rows.filter { it.day >= cutoff }
@@ -170,6 +175,24 @@ private fun buildInsights(rows: List<ReflectionDto>, trips: List<Trip>, days: In
     val movedAvg = avg(moved)
     val stillAvg = avg(still)
 
+    // 지출이 많은 날 vs 적은 날 (가계부가 연결된 경우, 분석 기간 안의 지출만 사용)
+    val spending: SpendingMood? = txs?.let { list ->
+        val byDay = HashMap<String, Long>()
+        list.filter { it.type == "expense" }.forEach {
+            val d = Instant.ofEpochMilli(it.epochMs).atZone(zone).toLocalDate().toString()
+            if (d >= cutoff) byDay[d] = (byDay[d] ?: 0L) + it.amount
+        }
+        val sortedSpend = byDay.values.sorted()
+        if (sortedSpend.size < 4) {
+            null
+        } else {
+            val median = sortedSpend[sortedSpend.size / 2]
+            val high = rated.filter { (byDay[it.day] ?: 0L) > median }.mapNotNull { it.mood }
+            val low = rated.filter { (byDay[it.day] ?: 0L) <= median }.mapNotNull { it.mood }
+            SpendingMood(avg(high), high.size, avg(low), low.size)
+        }
+    }
+
     // 감정별 평균 기분 (3번 이상 고른 감정만)
     val emoMap = HashMap<String, MutableList<Int>>()
     rated.forEach { r -> r.mood?.let { m -> r.emotions.forEach { k -> emoMap.getOrPut(k) { mutableListOf() }.add(m) } } }
@@ -193,6 +216,12 @@ private fun buildInsights(rows: List<ReflectionDto>, trips: List<Trip>, days: In
         ) {
             highlights += "발자취를 남긴 날의 평균 기분은 ${fix(movedAvg)}, 남기지 않은 날은 ${fix(stillAvg)}이에요"
         }
+        if (spending != null && spending.highN >= 3 && spending.lowN >= 3 &&
+            spending.highAvg != null && spending.lowAvg != null &&
+            kotlin.math.abs(spending.highAvg - spending.lowAvg) >= 0.2
+        ) {
+            highlights += "지출이 많은 날의 평균 기분은 ${fix(spending.highAvg)}, 적은 날은 ${fix(spending.lowAvg)}이에요"
+        }
         emotionMoods.firstOrNull()?.let { top ->
             val e = EMOTIONS.firstOrNull { it.key == top.key }
             highlights += "${e?.emoji ?: ""} ${e?.label ?: top.key}을(를) 느낀 날의 평균 기분이 ${fix(top.avg)}로 가장 높아요"
@@ -208,6 +237,7 @@ private fun buildInsights(rows: List<ReflectionDto>, trips: List<Trip>, days: In
         stillN = still.size,
         emotionMoods = emotionMoods,
         words = words,
+        spending = spending,
         highlights = highlights
     )
 }
@@ -241,7 +271,24 @@ fun InsightsScreen(onBack: () -> Unit) {
     val db = remember { BaljachwiDatabase.get(context) }
     val allTrips by remember { db.tripDao().observeAll() }
         .collectAsStateWithLifecycle(initialValue = emptyList())
-    val ins = remember(rows, allTrips, days) { buildInsights(rows, allTrips, days) }
+    // 가계부가 연결되어 있으면 최근 1년의 지출도 가져온다
+    val chagokReady = rememberChagokReady()
+    var txs by remember { mutableStateOf<List<ChagokTx>?>(null) }
+    LaunchedEffect(chagokReady) {
+        txs = if (chagokReady) {
+            try {
+                val t = LocalDate.now()
+                ChagokRepo.range(t.minusDays(364), t)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+        } else {
+            null
+        }
+    }
+    val ins = remember(rows, allTrips, days, txs) { buildInsights(rows, allTrips, days, txs) }
     val maxWord = ins.words.firstOrNull()?.second ?: 1
 
     Scaffold(
@@ -334,11 +381,23 @@ fun InsightsScreen(onBack: () -> Unit) {
                 }
 
                 InsightCard("지출과 기분") {
-                    Text(
-                        "앱에서는 아직 가계부 지출을 보여주지 않아요. 웹의 인사이트에서 지출이 많은 날과 적은 날의 기분을 비교할 수 있어요.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant
-                    )
+                    val sp = ins.spending
+                    if (sp != null) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            InsightStat("지출이 많은 날", sp.highAvg?.let { fix(it) } ?: "-", "${sp.highN}일", Modifier.weight(1f))
+                            InsightStat("지출이 적은 날", sp.lowAvg?.let { fix(it) } ?: "-", "${sp.lowN}일", Modifier.weight(1f))
+                        }
+                    } else {
+                        Text(
+                            if (chagokReady) {
+                                "지출 기록이 더 쌓이면 비교해서 보여드려요."
+                            } else {
+                                "가계부를 연결하면 지출이 많은 날과 적은 날의 기분을 비교해요. 회고 탭의 '이 날의 지출'에서 연결할 수 있어요."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant
+                        )
+                    }
                 }
 
                 InsightCard("감정별 평균 기분") {

@@ -59,8 +59,18 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Locale
 import kotlin.math.roundToInt
+import com.project.baljachwi.data.remote.ChagokRepo
+import com.project.baljachwi.data.remote.ChagokTx
 
 private data class FarthestDay(val date: LocalDate, val name: String, val meters: Double)
+
+private data class SpendSummary(
+    val total: Long,
+    val income: Long,
+    val perDay: Long,
+    val maxDay: LocalDate?,
+    val maxAmount: Long
+)
 
 private data class ReportData(
     val label: String,
@@ -77,7 +87,8 @@ private data class ReportData(
     val tripCount: Int,
     val distance: Double,
     val activeDays: Int,
-    val farthest: FarthestDay?
+    val farthest: FarthestDay?,
+    val spend: SpendSummary?
 )
 
 /** 같은 기분이 여럿이면 글이 있는 날, 그중 가장 최근 날을 고른다 */
@@ -92,7 +103,8 @@ private fun buildReportData(
     monthly: Boolean,
     label: String,
     rows: List<ReflectionDto>,
-    trips: List<Trip>
+    trips: List<Trip>,
+    txs: List<ChagokTx>?
 ): ReportData {
     val zone = ZoneId.systemDefault()
     val today = LocalDate.now()
@@ -149,6 +161,23 @@ private fun buildReportData(
         if (m > 0) FarthestDay(Instant.ofEpochMilli(it.startedAt).atZone(zone).toLocalDate(), it.name, m) else null
     }
 
+    val spend = txs?.let { list ->
+        val byDay = HashMap<LocalDate, Long>()
+        var income = 0L
+        list.forEach { t ->
+            when (t.type) {
+                "expense" -> {
+                    val d = Instant.ofEpochMilli(t.epochMs).atZone(zone).toLocalDate()
+                    byDay[d] = (byDay[d] ?: 0L) + t.amount
+                }
+                "income" -> income += t.amount
+            }
+        }
+        val total = byDay.values.sum()
+        val max = byDay.entries.maxByOrNull { it.value }
+        SpendSummary(total, income, if (elapsed > 0) total / elapsed else 0L, max?.key, max?.value ?: 0L)
+    }
+
     return ReportData(
         label = label,
         monthly = monthly,
@@ -164,7 +193,8 @@ private fun buildReportData(
         tripCount = trips.size,
         distance = distance,
         activeDays = activeDays,
-        farthest = farthest
+        farthest = farthest,
+        spend = spend
     )
 }
 
@@ -202,17 +232,38 @@ fun ReportScreen(onBack: () -> Unit) {
         loaded = true
     }
 
+    // 가계부가 연결되어 있으면 지출도 함께 계산
+    val chagokReady = rememberChagokReady()
+    var txs by remember { mutableStateOf<List<ChagokTx>>(emptyList()) }
+    LaunchedEffect(from, to, chagokReady) {
+        txs = if (chagokReady) {
+            try {
+                ChagokRepo.range(from, to)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                emptyList()
+            }
+        } else {
+            emptyList()
+        }
+    }
+
     // 발자취는 기기에 저장된 기록에서 계산
     val db = remember { BaljachwiDatabase.get(context) }
     val allTrips by remember { db.tripDao().observeAll() }
         .collectAsStateWithLifecycle(initialValue = emptyList())
-    val data = remember(from, to, monthly, rows, allTrips) {
+    val data = remember(from, to, monthly, rows, allTrips, txs, chagokReady) {
         val zone = ZoneId.systemDefault()
         val start = from.atStartOfDay(zone).toInstant().toEpochMilli()
         val end = to.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
-        buildReportData(from, to, monthly, label, rows, allTrips.filter { it.startedAt in start until end })
+        buildReportData(
+            from, to, monthly, label, rows,
+            allTrips.filter { it.startedAt in start until end },
+            if (chagokReady) txs else null
+        )
     }
-    val hasAny = data.written > 0 || data.tripCount > 0
+    val hasAny = data.written > 0 || data.tripCount > 0 || (data.spend?.total ?: 0L) > 0L
 
     val layer = rememberGraphicsLayer()
 
@@ -389,6 +440,12 @@ private fun ReportCard(data: ReportData, loaded: Boolean, hasAny: Boolean) {
                             Modifier.weight(1f)
                         )
                     }
+                    data.spend?.let { s ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            StatBox("지출", won(s.total), "하루 평균 ${won(s.perDay)}", Modifier.weight(1f))
+                            StatBox("수입", if (s.income > 0) won(s.income) else "-", null, Modifier.weight(1f))
+                        }
+                    }
                 }
 
                 if (data.topEmotions.isNotEmpty()) {
@@ -456,13 +513,22 @@ private fun ReportCard(data: ReportData, loaded: Boolean, hasAny: Boolean) {
                     QuoteBox("가장 힘들었던 하루 · ${LocalDate.parse(r.day).format(DAY_FORMAT)}", r, cs.surfaceVariant)
                 }
 
-                data.farthest?.let { f ->
+                val spendInfo = data.spend
+                if (data.farthest != null || spendInfo?.maxDay != null) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("눈에 띄는 날", style = MaterialTheme.typography.labelLarge, color = cs.onSurfaceVariant)
-                        Text(
-                            "🚶 가장 멀리 간 날 ${f.date.format(DAY_FORMAT)} · ${formatDistance(f.meters)}",
-                            style = MaterialTheme.typography.bodyMedium
-                        )
+                        data.farthest?.let { f ->
+                            Text(
+                                "🚶 가장 멀리 간 날 ${f.date.format(DAY_FORMAT)} · ${formatDistance(f.meters)}",
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                        }
+                        if (spendInfo?.maxDay != null) {
+                            Text(
+                                "💸 가장 많이 쓴 날 ${spendInfo.maxDay.format(DAY_FORMAT)} · ${won(spendInfo.maxAmount)}",
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                        }
                     }
                 }
             }

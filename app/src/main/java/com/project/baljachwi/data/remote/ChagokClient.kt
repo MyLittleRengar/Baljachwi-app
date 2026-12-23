@@ -84,10 +84,25 @@ data class ChagokTx(
 
 object ChagokRepo {
     /** 하루(기기 시간 기준)의 거래를 시간순으로 */
-    suspend fun day(day: LocalDate): List<ChagokTx> {
+    suspend fun day(day: LocalDate): List<ChagokTx> = between(day, day)
+
+    /** 기간(시작·끝 날짜 포함)의 거래. 한 번에 1000건 제한이 있어서 달마다 나눠서 가져온다 */
+    suspend fun range(from: LocalDate, to: LocalDate): List<ChagokTx> {
+        val out = mutableListOf<ChagokTx>()
+        var cur = from
+        while (!cur.isAfter(to)) {
+            val monthEnd = cur.withDayOfMonth(cur.lengthOfMonth())
+            val segEnd = if (monthEnd.isAfter(to)) to else monthEnd
+            out += between(cur, segEnd)
+            cur = segEnd.plusDays(1)
+        }
+        return out
+    }
+
+    private suspend fun between(from: LocalDate, toInclusive: LocalDate): List<ChagokTx> {
         val zone = ZoneId.systemDefault()
-        val start = day.atStartOfDay(zone).toInstant()
-        val end = day.plusDays(1).atStartOfDay(zone).toInstant()
+        val start = from.atStartOfDay(zone).toInstant()
+        val end = toInclusive.plusDays(1).atStartOfDay(zone).toInstant()
         return Chagok.client.from("transactions").select(
             Columns.raw("id,amount,type,merchant,occurred_at,categories(name,emoji)")
         ) {

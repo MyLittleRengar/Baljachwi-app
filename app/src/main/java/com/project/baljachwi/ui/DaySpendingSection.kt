@@ -40,7 +40,17 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-private fun won(n: Long) = String.format(Locale.KOREA, "%,d원", n)
+internal fun won(n: Long) = String.format(Locale.KOREA, "%,d원", n)
+
+/** 가계부에 로그인·2단계 인증까지 끝나 지출을 읽을 수 있는 상태인지 */
+@Composable
+fun rememberChagokReady(): Boolean {
+    if (!Chagok.configured) return false
+    val auth = remember { Chagok.client.auth }
+    val sessionStatus by auth.sessionStatus.collectAsState()
+    val mfaStatus by auth.mfa.statusFlow.collectAsState(initial = auth.mfa.status)
+    return sessionStatus is SessionStatus.Authenticated && !(mfaStatus.enabled && !mfaStatus.active)
+}
 
 /** 회고 화면의 "이 날의 지출". 가계부에 로그인·2단계 인증이 되어 있어야 보인다 */
 @Composable
