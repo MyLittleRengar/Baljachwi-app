@@ -540,6 +540,8 @@ fun ReflectScreen(
 
         DayTripsSection(dayTrips, onOpenTrip)
 
+        DaySpendingSection(selected)
+
         PastEntriesSection(pastEntries, pastLoaded, jumpTo)
 
         YearHeatmapSection(

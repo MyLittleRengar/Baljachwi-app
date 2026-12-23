@@ -32,10 +32,13 @@ android {
         buildConfigField("String", "KAKAO_NATIVE_APP_KEY", "\"${localProps.getProperty("KAKAO_NATIVE_APP_KEY", "")}\"")
         buildConfigField("String", "SUPABASE_URL", "\"${localProps.getProperty("SUPABASE_URL", "")}\"")
         buildConfigField("String", "SUPABASE_KEY", "\"${localProps.getProperty("SUPABASE_KEY", "")}\"")
+        buildConfigField("String", "CHAGOK_URL", "\"${localProps.getProperty("CHAGOK_URL", "")}\"")
+        buildConfigField("String", "CHAGOK_KEY", "\"${localProps.getProperty("CHAGOK_KEY", "")}\"")
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"${localProps.getProperty("GOOGLE_WEB_CLIENT_ID", "")}\"")
         buildConfigField("String", "WEB_BASE_URL", "\"${localProps.getProperty("WEB_BASE_URL", "").trimEnd('/')}\"")
 
         ndk {
+            //noinspection ChromeOsAbiSupport
             abiFilters += listOf("armeabi-v7a", "arm64-v8a")
         }
 
@@ -91,8 +94,11 @@ dependencies {
     implementation(libs.supabase.postgrest)
     implementation(libs.ktor.client.okhttp)
     implementation(libs.androidx.work.runtime.ktx)
+    //noinspection LoginCredentials
     implementation(libs.androidx.credentials)
+    //noinspection LoginCredentials
     implementation(libs.androidx.credentials.play.services.auth)
+    //noinspection LoginCredentials
     implementation(libs.googleid)
     implementation(libs.androidx.documentfile)
     implementation(libs.androidx.biometric)

@@ -62,6 +62,12 @@ fun AccountSection() {
             CredentialManager.create(context).clearCredentialState(ClearCredentialStateRequest())
         } catch (_: Exception) {
         }
+        if (com.project.baljachwi.data.remote.Chagok.configured) {
+            try {
+                com.project.baljachwi.data.remote.Chagok.client.auth.signOut()
+            } catch (_: Exception) {
+            }
+        }
         Supabase.client.auth.signOut()
     }
 
