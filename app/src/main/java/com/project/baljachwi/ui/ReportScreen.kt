@@ -61,6 +61,8 @@ import java.util.Locale
 import kotlin.math.roundToInt
 import com.project.baljachwi.data.remote.ChagokRepo
 import com.project.baljachwi.data.remote.ChagokTx
+import com.project.baljachwi.data.remote.WeeklyDto
+import com.project.baljachwi.data.remote.WeeklyRepo
 
 private data class FarthestDay(val date: LocalDate, val name: String, val meters: Double)
 
@@ -88,7 +90,8 @@ private data class ReportData(
     val distance: Double,
     val activeDays: Int,
     val farthest: FarthestDay?,
-    val spend: SpendSummary?
+    val spend: SpendSummary?,
+    val weekly: List<WeeklyDto>
 )
 
 /** 같은 기분이 여럿이면 글이 있는 날, 그중 가장 최근 날을 고른다 */
@@ -104,7 +107,8 @@ private fun buildReportData(
     label: String,
     rows: List<ReflectionDto>,
     trips: List<Trip>,
-    txs: List<ChagokTx>?
+    txs: List<ChagokTx>?,
+    weekly: List<WeeklyDto>
 ): ReportData {
     val zone = ZoneId.systemDefault()
     val today = LocalDate.now()
@@ -194,7 +198,8 @@ private fun buildReportData(
         distance = distance,
         activeDays = activeDays,
         farthest = farthest,
-        spend = spend
+        spend = spend,
+        weekly = weekly.filter { it.body.isNotBlank() }
     )
 }
 
@@ -232,6 +237,22 @@ fun ReportScreen(onBack: () -> Unit) {
         loaded = true
     }
 
+    // 이 기간의 주간 회고 (서버, 인터넷이 있을 때만)
+    var weeklyRows by remember { mutableStateOf<List<WeeklyDto>>(emptyList()) }
+    LaunchedEffect(from, to, online) {
+        weeklyRows = if (online) {
+            try {
+                WeeklyRepo.between(from.minusDays(6), to)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                emptyList()
+            }
+        } else {
+            emptyList()
+        }
+    }
+
     // 가계부가 연결되어 있으면 지출도 함께 계산
     val chagokReady = rememberChagokReady()
     var txs by remember { mutableStateOf<List<ChagokTx>>(emptyList()) }
@@ -253,17 +274,18 @@ fun ReportScreen(onBack: () -> Unit) {
     val db = remember { BaljachwiDatabase.get(context) }
     val allTrips by remember { db.tripDao().observeAll() }
         .collectAsStateWithLifecycle(initialValue = emptyList())
-    val data = remember(from, to, monthly, rows, allTrips, txs, chagokReady) {
+    val data = remember(from, to, monthly, rows, allTrips, txs, chagokReady, weeklyRows) {
         val zone = ZoneId.systemDefault()
         val start = from.atStartOfDay(zone).toInstant().toEpochMilli()
         val end = to.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
         buildReportData(
             from, to, monthly, label, rows,
             allTrips.filter { it.startedAt in start until end },
-            if (chagokReady) txs else null
+            if (chagokReady) txs else null,
+            weeklyRows
         )
     }
-    val hasAny = data.written > 0 || data.tripCount > 0 || (data.spend?.total ?: 0L) > 0L
+    val hasAny = data.written > 0 || data.tripCount > 0 || (data.spend?.total ?: 0L) > 0L || data.weekly.isNotEmpty()
 
     val layer = rememberGraphicsLayer()
 
@@ -511,6 +533,37 @@ private fun ReportCard(data: ReportData, loaded: Boolean, hasAny: Boolean) {
                 }
                 data.worst?.let { r ->
                     QuoteBox("가장 힘들었던 하루 · ${LocalDate.parse(r.day).format(DAY_FORMAT)}", r, cs.surfaceVariant)
+                }
+
+                if (data.weekly.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("주간 회고", style = MaterialTheme.typography.labelLarge, color = cs.onSurfaceVariant)
+                        (if (data.monthly) data.weekly else data.weekly.takeLast(8)).forEach { w ->
+                            val start = LocalDate.parse(w.weekStart)
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(MaterialTheme.shapes.medium)
+                                    .background(cs.surfaceVariant)
+                                    .padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    "${start.format(DAY_FORMAT)} ~ ${start.plusDays(6).format(DAY_FORMAT)}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = cs.onSurfaceVariant
+                                )
+                                Text(w.body, style = MaterialTheme.typography.bodyMedium)
+                            }
+                        }
+                        if (!data.monthly && data.weekly.size > 8) {
+                            Text(
+                                "최근 8주만 보여줘요 (전체 ${data.weekly.size}주)",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurfaceVariant
+                            )
+                        }
+                    }
                 }
 
                 val spendInfo = data.spend

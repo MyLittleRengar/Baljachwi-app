@@ -23,8 +23,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.project.baljachwi.data.remote.BackupRow
+import com.project.baljachwi.data.remote.BackupWeekly
 import com.project.baljachwi.data.remote.ReflectBackup
 import com.project.baljachwi.data.remote.ReflectionRepo
+import com.project.baljachwi.data.remote.WeeklyDto
+import com.project.baljachwi.data.remote.WeeklyRepo
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -36,11 +39,13 @@ import java.time.LocalDate
 fun ReflectBackupButtons() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val online by rememberIsOnline()
 
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var pending by remember { mutableStateOf<ByteArray?>(null) }
     var importRows by remember { mutableStateOf<List<BackupRow>?>(null) }
+    var importWeekly by remember { mutableStateOf<List<BackupWeekly>>(emptyList()) }
     var importSkipped by remember { mutableIntStateOf(0) }
 
     // 만들어 둔 내용을 사용자가 고른 위치의 파일에 쓴다
@@ -75,10 +80,11 @@ fun ReflectBackupButtons() {
                         context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
                     } ?: error("read")
                     val parsed = ReflectBackup.parse(text)
-                    if (parsed.rows.isEmpty()) {
+                    if (parsed.rows.isEmpty() && parsed.weekly.isEmpty()) {
                         message = "가져올 회고가 없어요"
                     } else {
                         importSkipped = parsed.skipped
+                        importWeekly = parsed.weekly
                         importRows = parsed.rows
                     }
                 } catch (e: CancellationException) {
@@ -100,10 +106,25 @@ fun ReflectBackupButtons() {
                     message = "내보낼 회고가 없어요"
                     return@launch
                 }
+                // 주간 회고는 서버에 있어서, 인터넷이 없으면 빼고 내보낸다
+                var weeklyMissing = false
+                val weekly: List<WeeklyDto> = if (kind == "csv") {
+                    emptyList()
+                } else {
+                    try {
+                        WeeklyRepo.all()
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        weeklyMissing = true
+                        emptyList()
+                    }
+                }
+                if (weeklyMissing) message = "인터넷이 없어서 주간 회고는 빼고 내보내요"
                 val stamp = LocalDate.now().toString()
                 when (kind) {
                     "md" -> {
-                        pending = ReflectBackup.toMarkdown(rows).toByteArray(Charsets.UTF_8)
+                        pending = ReflectBackup.toMarkdown(rows, weekly).toByteArray(Charsets.UTF_8)
                         saveMd.launch("회고록-$stamp.md")
                     }
                     "csv" -> {
@@ -111,14 +132,14 @@ fun ReflectBackupButtons() {
                         saveCsv.launch("회고록-$stamp.csv")
                     }
                     else -> {
-                        pending = ReflectBackup.toJson(rows).toByteArray(Charsets.UTF_8)
+                        pending = ReflectBackup.toJson(rows, weekly).toByteArray(Charsets.UTF_8)
                         saveJson.launch("회고록-백업-$stamp.json")
                     }
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                message = "회고를 불러오지 못했어요. 인터넷 연결을 확인해 주세요"
+                message = "회고를 내보내지 못했어요"
             } finally {
                 busy = false
             }
@@ -142,20 +163,31 @@ fun ReflectBackupButtons() {
             enabled = !busy,
             modifier = Modifier.fillMaxWidth()
         ) { Text("백업 파일 가져오기") }
+        if (!online) {
+            Text(
+                "인터넷이 없어도 하루 회고는 내보내고 가져올 수 있어요. 주간 회고는 인터넷이 필요해요.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
         message?.let {
             Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 
     importRows?.let { rows ->
+        val weekly = importWeekly
         AlertDialog(
             onDismissRequest = { importRows = null },
             title = { Text("백업 가져오기") },
             text = {
+                val range = if (rows.isNotEmpty()) "(${rows.first().day} ~ ${rows.last().day})" else ""
+                val weeklyText = if (weekly.isNotEmpty()) " 주간 회고 ${weekly.size}주" else ""
                 Text(
-                    "${rows.size}일치 회고(${rows.first().day} ~ ${rows.last().day})를 가져올까요?" +
+                    "하루 회고 ${rows.size}일치$range" + (if (weekly.isNotEmpty()) "와$weeklyText" else "") +
+                            "를 가져올까요?" +
                             (if (importSkipped > 0) "\n형식이 맞지 않아 ${importSkipped}건은 건너뛰어요." else "") +
-                            "\n같은 날짜의 기존 회고는 가져온 내용으로 바뀌고, 다른 회고는 지워지지 않아요."
+                            "\n같은 날짜(주)의 기존 회고는 가져온 내용으로 바뀌고, 다른 회고는 지워지지 않아요."
                 )
             },
             confirmButton = {
@@ -165,11 +197,22 @@ fun ReflectBackupButtons() {
                         busy = true
                         message = try {
                             ReflectionRepo.importRows(rows)
-                            "${rows.size}일치를 가져왔어요"
+                            if (weekly.isEmpty()) {
+                                "${rows.size}일치를 가져왔어요"
+                            } else {
+                                try {
+                                    WeeklyRepo.importAll(weekly)
+                                    "${rows.size}일치와 주간 회고 ${weekly.size}주를 가져왔어요"
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (_: Exception) {
+                                    "하루 회고 ${rows.size}일치는 가져왔어요. 주간 회고는 인터넷이 필요해서 가져오지 못했어요"
+                                }
+                            }
                         } catch (e: CancellationException) {
                             throw e
                         } catch (_: Exception) {
-                            "가져오지 못했어요. 인터넷 연결을 확인해 주세요"
+                            "가져오지 못했어요"
                         } finally {
                             busy = false
                         }

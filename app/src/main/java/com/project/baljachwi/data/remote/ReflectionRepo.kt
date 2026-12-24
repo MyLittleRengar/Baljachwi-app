@@ -15,6 +15,7 @@ import kotlinx.serialization.Serializable
 import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.time.YearMonth
+import com.project.baljachwi.data.ReflectSyncWorker
 
 /** 화면에서 쓰는 하루 회고 */
 @Serializable
@@ -55,10 +56,12 @@ object ReflectionRepo {
     private const val TABLE = "daily_reflections"
 
     private lateinit var dao: ReflectionDao
+    private lateinit var appContext: Context
     private val syncLock = Mutex()
 
     /** 앱이 시작될 때 한 번 호출 */
     fun init(context: Context) {
+        appContext = context.applicationContext
         dao = BaljachwiDatabase.get(context).reflectionDao()
     }
 
@@ -169,6 +172,8 @@ object ReflectionRepo {
         } catch (_: Exception) {
             // 인터넷이 없거나 서버 오류: 기기에 남겨 두었다가 다음 동기화 때 올린다
         }
+        // 못 올린 변경이 남아 있으면, 인터넷이 연결될 때 앱이 꺼져 있어도 올리도록 예약
+        if (dao.dirtyCount() > 0) ReflectSyncWorker.enqueue(appContext)
     }
 
     private suspend fun pushDirty() {

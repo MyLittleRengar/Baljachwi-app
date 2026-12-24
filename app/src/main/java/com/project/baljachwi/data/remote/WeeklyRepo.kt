@@ -5,6 +5,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import java.time.LocalDate
 import kotlin.math.roundToInt
+import io.github.jan.supabase.postgrest.query.Order
 
 @Serializable
 data class WeeklyDto(
@@ -61,6 +62,37 @@ object WeeklyRepo {
             }
         } else {
             table.insert(WeeklyWrite(weekStart.toString(), body))
+        }
+    }
+
+    /** 내 모든 주간 회고 (오래된 순) */
+    suspend fun all(): List<WeeklyDto> =
+        Supabase.client.from(TABLE).select {
+            order("week_start", Order.ASCENDING)
+        }.decodeList<WeeklyDto>()
+
+    /** 기간(주 시작일 기준, 시작·끝 날짜 포함)의 주간 회고 */
+    suspend fun between(from: LocalDate, to: LocalDate): List<WeeklyDto> =
+        Supabase.client.from(TABLE).select {
+            filter {
+                gte("week_start", from.toString())
+                lte("week_start", to.toString())
+            }
+            order("week_start", Order.ASCENDING)
+        }.decodeList<WeeklyDto>()
+
+    /** 백업 파일의 주간 회고를 저장. 같은 주가 있으면 수정, 없으면 추가 */
+    suspend fun importAll(rows: List<BackupWeekly>) {
+        val existing = all().map { it.weekStart }.toSet()
+        val table = Supabase.client.from(TABLE)
+        val [updates, inserts] = rows.partition { it.weekStart in existing }
+        inserts.chunked(200).forEach { chunk ->
+            table.insert(chunk.map { WeeklyWrite(it.weekStart, it.body) })
+        }
+        updates.forEach { r ->
+            table.update(WeeklyPatch(r.body)) {
+                filter { eq("week_start", r.weekStart) }
+            }
         }
     }
 

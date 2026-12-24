@@ -13,13 +13,17 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
+import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
 
-/** 가져올 회고 한 줄 */
+/** 가져올 하루 회고 한 줄 */
 data class BackupRow(val day: String, val body: String, val mood: Int?, val emotions: List<String>)
 
-data class ParsedBackup(val rows: List<BackupRow>, val skipped: Int)
+/** 가져올 주간 회고 한 줄 (weekStart는 일요일) */
+data class BackupWeekly(val weekStart: String, val body: String)
+
+data class ParsedBackup(val rows: List<BackupRow>, val weekly: List<BackupWeekly>, val skipped: Int)
 
 /** 회고 내보내기 형식(마크다운·CSV·JSON)과 백업 파일 읽기. 웹과 같은 JSON 형식을 쓴다 */
 object ReflectBackup {
@@ -42,7 +46,9 @@ object ReflectBackup {
 
     private fun emotionText(keys: List<String>) = keys.joinToString(", ") { EMOTION_LABELS[it] ?: it }
 
-    fun toMarkdown(rows: List<ReflectionDto>): String {
+    private fun dayLabel(d: LocalDate) = "${d.monthValue}월 ${d.dayOfMonth}일 (${WEEKDAYS[d.dayOfWeek.value - 1]})"
+
+    fun toMarkdown(rows: List<ReflectionDto>, weekly: List<WeeklyDto> = emptyList()): String {
         val lines = mutableListOf("# 회고록", "", "내보낸 날짜: ${LocalDate.now()} · 총 ${rows.size}일", "")
         var currentMonth = ""
         rows.sortedBy { it.day }.forEach { r ->
@@ -54,8 +60,7 @@ object ReflectBackup {
                 lines += ""
             }
             val mood = r.mood?.let { MOOD_LABELS[it] }.orEmpty()
-            val dayLabel = "${date.monthValue}월 ${date.dayOfMonth}일 (${WEEKDAYS[date.dayOfWeek.value - 1]})"
-            lines += "### $dayLabel${if (mood.isNotEmpty()) "  $mood" else ""}"
+            lines += "### ${dayLabel(date)}${if (mood.isNotEmpty()) "  $mood" else ""}"
             if (r.emotions.isNotEmpty()) {
                 lines += "감정: ${emotionText(r.emotions)}"
             }
@@ -63,6 +68,19 @@ object ReflectBackup {
             if (r.body.isNotBlank()) {
                 lines += r.body.trim()
                 lines += ""
+            }
+        }
+        if (weekly.isNotEmpty()) {
+            lines += "## 주간 회고"
+            lines += ""
+            weekly.sortedBy { it.weekStart }.forEach { w ->
+                val start = LocalDate.parse(w.weekStart)
+                lines += "### ${dayLabel(start)} ~ ${dayLabel(start.plusDays(6))}"
+                lines += ""
+                if (w.body.isNotBlank()) {
+                    lines += w.body.trim()
+                    lines += ""
+                }
             }
         }
         return lines.joinToString("\n")
@@ -84,7 +102,7 @@ object ReflectBackup {
         return "\uFEFF" + (listOf(head) + body).joinToString("\r\n")
     }
 
-    fun toJson(rows: List<ReflectionDto>): String {
+    fun toJson(rows: List<ReflectionDto>, weekly: List<WeeklyDto> = emptyList()): String {
         val root = buildJsonObject {
             put("app", "baljachwi-reflect")
             put("version", 1)
@@ -101,11 +119,21 @@ object ReflectBackup {
                     )
                 }
             }
+            putJsonArray("weekly") {
+                weekly.sortedBy { it.weekStart }.forEach { w ->
+                    add(
+                        buildJsonObject {
+                            put("week_start", w.weekStart)
+                            put("body", w.body)
+                        }
+                    )
+                }
+            }
         }
         return Json { prettyPrint = true }.encodeToString(JsonObject.serializer(), root)
     }
 
-    /** 내보낸 JSON 백업 파일에서 올바른 행만 골라낸다. 같은 날짜가 여러 번이면 마지막 것을 쓴다 */
+    /** 내보낸 JSON 백업 파일에서 올바른 항목만 골라낸다. 같은 날짜(주)가 여러 번이면 마지막 것을 쓴다 */
     fun parse(text: String): ParsedBackup {
         val root = Json.parseToJsonElement(text).jsonObject
         val arr: JsonArray = root["reflections"]?.jsonArray ?: error("회고 목록이 없는 파일이에요")
@@ -131,6 +159,25 @@ object ReflectBackup {
             }.getOrNull()
             if (row == null) skipped++ else byDay[row.day] = row
         }
-        return ParsedBackup(byDay.values.sortedBy { it.day }, skipped)
+
+        // 주간 회고 (예전 백업 파일에는 없을 수 있다). 주 시작일은 일요일이어야 한다
+        val weeklyByStart = LinkedHashMap<String, BackupWeekly>()
+        for (el in (root["weekly"] as? JsonArray) ?: JsonArray(emptyList())) {
+            val w = runCatching {
+                val o = el.jsonObject
+                val start = o["week_start"]?.jsonPrimitive?.contentOrNull ?: error("no start")
+                require(LocalDate.parse(start).dayOfWeek == DayOfWeek.SUNDAY)
+                val body = (o["body"]?.jsonPrimitive?.contentOrNull ?: "").trim().take(400)
+                require(body.isNotEmpty())
+                BackupWeekly(start, body)
+            }.getOrNull()
+            if (w == null) skipped++ else weeklyByStart[w.weekStart] = w
+        }
+
+        return ParsedBackup(
+            rows = byDay.values.sortedBy { it.day },
+            weekly = weeklyByStart.values.sortedBy { it.weekStart },
+            skipped = skipped
+        )
     }
 }
