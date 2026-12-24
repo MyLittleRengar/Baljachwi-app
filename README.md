@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="app/src/main/res/mipmap-xxxhdpi/ic_launcher.webp" width="96" alt="발자취 로고" />
+<img src="docs/icon.svg" width="96" alt="발자취 로고" />
 
 # 발자취
 
@@ -278,6 +278,7 @@ Baljachwi-app/
 │       │       └── theme/                # 앱 테마
 │       ├── res/                          # 앱·탭·마커·알림 아이콘, Pretendard 글꼴, 편집 미리보기 점
 │       └── AndroidManifest.xml
+├── docs/icon.svg                         # README용 앱 아이콘
 └── gradle/libs.versions.toml             # 의존성 버전
 ```
 
