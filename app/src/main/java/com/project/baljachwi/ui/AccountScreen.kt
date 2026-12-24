@@ -23,9 +23,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.project.baljachwi.data.BaljachwiDatabase
+import com.project.baljachwi.data.remote.ReflectionRepo
 import com.project.baljachwi.data.remote.SyncManager
 import com.project.baljachwi.data.remote.Supabase
 import io.github.jan.supabase.auth.auth
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -42,17 +44,36 @@ fun AccountSection() {
     val activeTrip by remember { db.tripDao().observeActiveTrip() }
         .collectAsStateWithLifecycle(initialValue = null)
 
-    var unsynced by remember { mutableIntStateOf(0) }
+    var unsynced by remember { mutableIntStateOf(0) } // 하루 회고까지 합친 개수
+    var unsyncedReflections by remember { mutableIntStateOf(0) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var confirmLogout by remember { mutableStateOf(false) }
 
-    suspend fun trySync(): Boolean = try {
-        syncManager.sync()
-        true
-    } catch (e: Exception) {
-        message = "동기화 실패: ${e.message}"
-        false
+    suspend fun refreshUnsynced() {
+        unsyncedReflections = ReflectionRepo.pendingCount()
+        unsynced = syncManager.unsyncedCount() + unsyncedReflections
+    }
+
+    /** 이동 기록과 하루 회고를 모두 동기화. 한쪽이 실패해도 다른 쪽은 시도한다 */
+    suspend fun trySync(): Boolean {
+        var error: Exception? = null
+        try {
+            syncManager.sync()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            error = e
+        }
+        try {
+            ReflectionRepo.sync()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (error == null) error = e
+        }
+        error?.let { message = "동기화 실패: ${it.message}" }
+        return error == null
     }
 
     suspend fun doLogout() {
@@ -71,7 +92,7 @@ fun AccountSection() {
         Supabase.client.auth.signOut()
     }
 
-    LaunchedEffect(Unit) { unsynced = syncManager.unsyncedCount() }
+    LaunchedEffect(Unit) { refreshUnsynced() }
 
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -90,7 +111,7 @@ fun AccountSection() {
                     busy = true
                     message = null
                     if (trySync()) message = "동기화 완료"
-                    unsynced = syncManager.unsyncedCount()
+                    refreshUnsynced()
                     busy = false
                 }
             }
@@ -108,7 +129,7 @@ fun AccountSection() {
                     busy = true
                     message = null
                     trySync()
-                    unsynced = syncManager.unsyncedCount()
+                    refreshUnsynced()
                     busy = false
                     if (unsynced > 0) confirmLogout = true else doLogout()
                 }
@@ -121,7 +142,8 @@ fun AccountSection() {
             onDismissRequest = { confirmLogout = false },
             title = { Text("로그아웃") },
             text = {
-                Text("서버에 올라가지 않은 항목이 ${unsynced}개 있어요. 로그아웃하면 이 기기의 기록이 삭제되고, 이 항목은 복구할 수 없어요.")
+                val reflections = if (unsyncedReflections > 0) "(하루 회고 ${unsyncedReflections}개 포함)" else ""
+                Text("서버에 올라가지 않은 항목이 ${unsynced}개${reflections} 있어요. 로그아웃하면 이 기기의 기록과 회고가 삭제되고, 이 항목은 복구할 수 없어요.")
             },
             confirmButton = {
                 TextButton(onClick = {
