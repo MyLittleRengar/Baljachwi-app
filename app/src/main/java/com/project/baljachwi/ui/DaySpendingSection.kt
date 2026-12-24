@@ -29,7 +29,10 @@ import androidx.compose.ui.unit.sp
 import com.project.baljachwi.data.remote.Chagok
 import com.project.baljachwi.data.remote.ChagokRepo
 import com.project.baljachwi.data.remote.ChagokTx
+import io.github.jan.supabase.auth.Auth
 import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.auth.mfa.AuthenticatorAssuranceLevel
+import io.github.jan.supabase.auth.mfa.MfaStatus
 import io.github.jan.supabase.auth.providers.builtin.Email
 import io.github.jan.supabase.auth.status.SessionStatus
 import kotlinx.coroutines.CancellationException
@@ -42,13 +45,28 @@ import java.util.Locale
 
 internal fun won(n: Long) = String.format(Locale.KOREA, "%,d원", n)
 
+/**
+ * 세션이 없을 때 `auth.mfa.status`를 바로 읽으면 "Current session is null" 예외가 나므로
+ * 인증된 세션의 JWT로만 MFA 상태를 계산한다.
+ */
+private fun mfaStatusOf(auth: Auth, sessionStatus: SessionStatus): MfaStatus {
+    if (sessionStatus !is SessionStatus.Authenticated) {
+        return MfaStatus(enabled = false, active = false)
+    }
+    val (current, next) = auth.mfa.getAuthenticatorAssuranceLevel(sessionStatus.session.accessToken)
+    return MfaStatus(
+        enabled = next == AuthenticatorAssuranceLevel.AAL2,
+        active = current == AuthenticatorAssuranceLevel.AAL2
+    )
+}
+
 /** 가계부에 로그인·2단계 인증까지 끝나 지출을 읽을 수 있는 상태인지 */
 @Composable
 fun rememberChagokReady(): Boolean {
     if (!Chagok.configured) return false
     val auth = remember { Chagok.client.auth }
     val sessionStatus by auth.sessionStatus.collectAsState()
-    val mfaStatus by auth.mfa.statusFlow.collectAsState(initial = auth.mfa.status)
+    val mfaStatus = remember(auth, sessionStatus) { mfaStatusOf(auth, sessionStatus) }
     return sessionStatus is SessionStatus.Authenticated && !(mfaStatus.enabled && !mfaStatus.active)
 }
 
@@ -78,7 +96,7 @@ private fun ChagokContent(day: LocalDate) {
     val cs = MaterialTheme.colorScheme
     val auth = remember { Chagok.client.auth }
     val sessionStatus by auth.sessionStatus.collectAsState()
-    val mfaStatus by auth.mfa.statusFlow.collectAsState(initial = auth.mfa.status)
+    val mfaStatus = remember(auth, sessionStatus) { mfaStatusOf(auth, sessionStatus) }
 
     when {
         sessionStatus is SessionStatus.Initializing -> Text(

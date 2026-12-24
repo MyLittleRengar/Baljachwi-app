@@ -542,6 +542,8 @@ fun ReflectScreen(
 
         DaySpendingSection(selected)
 
+        WeeklyReflectionSection(selected, online, items)
+
         PastEntriesSection(pastEntries, pastLoaded, jumpTo)
 
         YearHeatmapSection(

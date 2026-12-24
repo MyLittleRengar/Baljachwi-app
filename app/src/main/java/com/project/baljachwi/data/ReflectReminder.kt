@@ -78,7 +78,13 @@ object ReflectReminder {
         val n = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_footprint)
             .setContentTitle("하루 회고")
-            .setContentText("오늘 하루는 어땠나요? 한 줄로 남겨보세요.")
+            .setContentText(
+                if (java.time.LocalDate.now().dayOfWeek == java.time.DayOfWeek.SUNDAY) {
+                    "오늘 하루와 이번 한 주를 돌아볼 시간이에요. 주간 회고도 남겨보세요."
+                } else {
+                    "오늘 하루는 어땠나요? 한 줄로 남겨보세요."
+                }
+            )
             .setContentIntent(open)
             .setAutoCancel(true)
             .build()
