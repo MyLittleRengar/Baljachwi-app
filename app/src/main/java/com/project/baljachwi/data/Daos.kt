@@ -134,6 +134,9 @@ interface TrackPointDao {
     @Query("SELECT * FROM track_points WHERE tripId = :tripId ORDER BY recordedAt")
     suspend fun getByTrip(tripId: String): List<TrackPoint>
 
+    @Query("SELECT * FROM track_points WHERE tripId = :tripId ORDER BY recordedAt LIMIT 1")
+    suspend fun firstOf(tripId: String): TrackPoint?
+
     @Query("UPDATE track_points SET isSynced = 1 WHERE id IN (:ids)")
     suspend fun markSynced(ids: List<Long>)
 

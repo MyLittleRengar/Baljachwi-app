@@ -52,6 +52,7 @@ import java.time.ZoneId
 import java.util.Locale
 import com.project.baljachwi.data.remote.ChagokRepo
 import com.project.baljachwi.data.remote.ChagokTx
+import com.project.baljachwi.data.remote.WeatherRepo
 
 // ---------- 자주 나온 말 (웹과 같은 방식) ----------
 
@@ -131,6 +132,8 @@ private val WEEKDAYS = listOf("일", "월", "화", "수", "목", "금", "토")
 private data class WeekdayStat(val label: String, val avg: Double?, val n: Int, val best: Boolean)
 private data class EmotionMood(val key: String, val avg: Double, val n: Int)
 
+private data class WeatherMood(val group: WeatherRepo.Group, val avg: Double?, val n: Int)
+
 private data class SpendingMood(val highAvg: Double?, val highN: Int, val lowAvg: Double?, val lowN: Int)
 
 private data class Insights(
@@ -143,12 +146,19 @@ private data class Insights(
     val emotionMoods: List<EmotionMood>,
     val words: List<Pair<String, Int>>,
     val spending: SpendingMood?,
+    val weatherMood: List<WeatherMood>?,
     val highlights: List<String>
 )
 
 private fun fix(v: Double): String = String.format(Locale.US, "%.1f", v)
 
-private fun buildInsights(rows: List<ReflectionDto>, trips: List<Trip>, days: Int, txs: List<ChagokTx>?): Insights {
+private fun buildInsights(
+    rows: List<ReflectionDto>,
+    trips: List<Trip>,
+    days: Int,
+    txs: List<ChagokTx>?,
+    weather: Map<LocalDate, WeatherRepo.DayWeather>?
+): Insights {
     val zone = ZoneId.systemDefault()
     val cutoff = LocalDate.now().minusDays((days - 1).toLong()).toString()
     val refl = rows.filter { it.day >= cutoff }
@@ -201,6 +211,17 @@ private fun buildInsights(rows: List<ReflectionDto>, trips: List<Trip>, days: In
         .map { EmotionMood(it.key, it.value.average(), it.value.size) }
         .sortedByDescending { it.avg }
 
+    // 날씨별 평균 기분 (기준 위치의 날씨로 비교하는 참고용 값)
+    val weatherMood: List<WeatherMood>? = weather?.let { wm ->
+        WeatherRepo.Group.entries.map { g ->
+            val moods = rated.filter {
+                val w = wm[LocalDate.parse(it.day)]
+                w != null && WeatherRepo.info(w.code).group == g
+            }.mapNotNull { it.mood }
+            WeatherMood(g, avg(moods), moods.size)
+        }
+    }
+
     val words = topWords(refl.map { it.body })
 
     // 한눈에 보기 문장 (원인이 아니라 경향만 말한다)
@@ -222,6 +243,13 @@ private fun buildInsights(rows: List<ReflectionDto>, trips: List<Trip>, days: In
         ) {
             highlights += "지출이 많은 날의 평균 기분은 ${fix(spending.highAvg)}, 적은 날은 ${fix(spending.lowAvg)}이에요"
         }
+        val clear = weatherMood?.firstOrNull { it.group == WeatherRepo.Group.CLEAR }
+        val wet = weatherMood?.firstOrNull { it.group == WeatherRepo.Group.WET }
+        if (clear != null && wet != null && clear.n >= 3 && wet.n >= 3 &&
+            clear.avg != null && wet.avg != null && kotlin.math.abs(clear.avg - wet.avg) >= 0.3
+        ) {
+            highlights += "맑은 날의 평균 기분은 ${fix(clear.avg)}, 비·눈 오는 날은 ${fix(wet.avg)}이에요"
+        }
         emotionMoods.firstOrNull()?.let { top ->
             val e = EMOTIONS.firstOrNull { it.key == top.key }
             highlights += "${e?.emoji ?: ""} ${e?.label ?: top.key}을(를) 느낀 날의 평균 기분이 ${fix(top.avg)}로 가장 높아요"
@@ -238,6 +266,7 @@ private fun buildInsights(rows: List<ReflectionDto>, trips: List<Trip>, days: In
         emotionMoods = emotionMoods,
         words = words,
         spending = spending,
+        weatherMood = weatherMood,
         highlights = highlights
     )
 }
@@ -288,7 +317,19 @@ fun InsightsScreen(onBack: () -> Unit) {
             null
         }
     }
-    val ins = remember(rows, allTrips, days, txs) { buildInsights(rows, allTrips, days, txs) }
+    // 최근 1년의 날씨 (기준 위치 한 곳의 날씨. 불러오지 못하면 null)
+    var weather by remember { mutableStateOf<Map<LocalDate, WeatherRepo.DayWeather>?>(null) }
+    LaunchedEffect(Unit) {
+        weather = try {
+            val today = LocalDate.now()
+            WeatherRepo.range(WeatherRepo.baseLocation(db), today.minusDays(364), today)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+    }
+    val ins = remember(rows, allTrips, days, txs, weather) { buildInsights(rows, allTrips, days, txs, weather) }
     val maxWord = ins.words.firstOrNull()?.second ?: 1
 
     Scaffold(
@@ -398,6 +439,33 @@ fun InsightsScreen(onBack: () -> Unit) {
                             color = cs.onSurfaceVariant
                         )
                     }
+                }
+
+                InsightCard("날씨와 기분") {
+                    val wm = ins.weatherMood
+                    if (wm != null) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            wm.forEach { g ->
+                                InsightStat(
+                                    "${g.group.emoji} ${g.group.label}인 날",
+                                    g.avg?.let { fix(it) } ?: "-",
+                                    "${g.n}일",
+                                    Modifier.weight(1f)
+                                )
+                            }
+                        }
+                    } else {
+                        Text(
+                            "날씨를 불러오지 못했어요. 인터넷에 연결된 뒤 다시 열어 주세요.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant
+                        )
+                    }
+                    Text(
+                        "최근 발자취의 출발 지점(대략적인 위치)을 기준으로 한 날씨예요. 위치와 날짜만 날씨 서비스(Open-Meteo)에 보내요.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant
+                    )
                 }
 
                 InsightCard("감정별 평균 기분") {

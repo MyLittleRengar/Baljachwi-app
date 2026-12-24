@@ -538,6 +538,8 @@ fun ReflectScreen(
             }
         }
 
+        DayWeatherLine(selected, dayTrips)
+
         DayTripsSection(dayTrips, onOpenTrip)
 
         DaySpendingSection(selected)
