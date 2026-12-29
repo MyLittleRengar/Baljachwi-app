@@ -91,6 +91,18 @@ object ReflectionRepo {
     /** 내 모든 회고(날짜순) */
     suspend fun all(): List<ReflectionDto> = dao.all().map { it.toDto() }
 
+    /** 검색 결과 최대 개수 */
+    const val SEARCH_LIMIT = 50
+
+    /**
+     * 회고 검색. 기기에 저장된 회고에서 찾으므로 오프라인에서도 동작한다.
+     * term은 글에서 찾을 단어(비워 두면 조건 없음), mood는 기분(null이면 조건 없음). 최신순 최대 [SEARCH_LIMIT]건
+     */
+    suspend fun search(term: String, mood: Int?): List<ReflectionDto> {
+        val escaped = term.trim().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        return dao.search(escaped, mood).map { it.toDto() }
+    }
+
     /** 서버에 아직 못 올린 변경 개수 */
     suspend fun pendingCount(): Int = dao.dirtyCount()
 

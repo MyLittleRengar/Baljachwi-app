@@ -30,6 +30,18 @@ interface ReflectionDao {
     @Query("SELECT * FROM reflections WHERE deleted = 0 ORDER BY day ASC")
     suspend fun all(): List<LocalReflection>
 
+    /**
+     * 회고 검색: 글에 단어가 들어 있고(비어 있으면 조건 없음) 기분이 같은 것(null이면 조건 없음).
+     * term은 LIKE 특수문자(\, %, _)를 \로 이스케이프해서 넘긴다. 최신순 최대 50건
+     */
+    @Query(
+        "SELECT * FROM reflections WHERE deleted = 0 " +
+                "AND (:mood IS NULL OR mood = :mood) " +
+                "AND (:term = '' OR body LIKE '%' || :term || '%' ESCAPE '\\') " +
+                "ORDER BY day DESC LIMIT 50"
+    )
+    suspend fun search(term: String, mood: Int?): List<LocalReflection>
+
     /** 삭제 대기 중인 것까지 모두 (동기화용) */
     @Query("SELECT * FROM reflections")
     suspend fun everything(): List<LocalReflection>

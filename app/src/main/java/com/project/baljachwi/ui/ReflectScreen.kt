@@ -555,6 +555,8 @@ fun ReflectScreen(
             onPick = jumpTo
         )
 
+        ReflectSearchSection(refreshKey = items, onPick = jumpTo)
+
         HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = cs.outlineVariant)
 
         // ---- 이번 달 회고 목록 ----
