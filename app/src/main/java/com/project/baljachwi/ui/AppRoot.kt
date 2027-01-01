@@ -67,6 +67,7 @@ private fun SignedInRoot() {
     var showAutomation by rememberSaveable { mutableStateOf(false) }
     var showReport by rememberSaveable { mutableStateOf(false) }
     var showInsights by rememberSaveable { mutableStateOf(false) }
+    var showYearEnd by rememberSaveable { mutableStateOf<Int?>(null) }
 
     // 알림에서 들어온 경우 해당 탭으로 이동
     LaunchedEffect(LaunchTarget.tab) {
@@ -111,6 +112,13 @@ private fun SignedInRoot() {
                     LaunchTarget.reflectDay = date
                     LaunchTarget.tab = LaunchTarget.TAB_REFLECT
                 }
+            )
+        }
+        showYearEnd != null -> {
+            BackHandler { showYearEnd = null }
+            YearEndScreen(
+                initialYear = showYearEnd ?: java.time.LocalDate.now().year,
+                onBack = { showYearEnd = null }
             )
         }
         showInsights -> {
@@ -167,7 +175,7 @@ private fun SignedInRoot() {
                     )
                     1 -> MainScreen()
                     2 -> TripListScreen(onOpen = { detailTripId = it })
-                    3 -> SummaryScreen()
+                    3 -> SummaryScreen(onOpenYearEnd = { showYearEnd = it })
                     4 -> ReflectScreen(
                         onOpenReport = { showReport = true },
                         onOpenInsights = { showInsights = true },

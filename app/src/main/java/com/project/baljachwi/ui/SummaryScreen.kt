@@ -40,9 +40,10 @@ import java.time.LocalDate
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
+import androidx.compose.material3.OutlinedButton
 
 @Composable
-fun SummaryScreen() {
+fun SummaryScreen(onOpenYearEnd: (Int) -> Unit = {}) {
     val context = LocalContext.current
     val db = remember { BaljachwiDatabase.get(context) }
     val trips by remember { db.tripDao().observeAll() }
@@ -86,6 +87,13 @@ fun SummaryScreen() {
             TextButton(onClick = {
                 anchor = if (mode == SummaryMode.MONTH) anchor.plusMonths(1) else anchor.plusYears(1)
             }) { Text("›") }
+        }
+
+        if (mode == SummaryMode.YEAR) {
+            OutlinedButton(
+                onClick = { onOpenYearEnd(anchor.year) },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("🎁 ${anchor.year}년 결산 카드 보기") }
         }
 
         if (summary.count == 0) {

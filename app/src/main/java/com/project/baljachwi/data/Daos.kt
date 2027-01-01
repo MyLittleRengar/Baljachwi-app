@@ -137,6 +137,10 @@ interface TrackPointDao {
     @Query("SELECT * FROM track_points WHERE tripId = :tripId ORDER BY recordedAt LIMIT 1")
     suspend fun firstOf(tripId: String): TrackPoint?
 
+    /** 기록의 마지막(도착) 지점 */
+    @Query("SELECT * FROM track_points WHERE tripId = :tripId ORDER BY recordedAt DESC LIMIT 1")
+    suspend fun lastOf(tripId: String): TrackPoint?
+
     @Query("UPDATE track_points SET isSynced = 1 WHERE id IN (:ids)")
     suspend fun markSynced(ids: List<Long>)
 
@@ -191,6 +195,10 @@ interface PlaceMarkerDao {
 
     @Query("SELECT * FROM place_markers WHERE tripId = :tripId")
     suspend fun getByTripOnce(tripId: String): List<PlaceMarker>
+
+    /** 이름(제목)을 붙인 장소 마커 모두 */
+    @Query("SELECT * FROM place_markers WHERE title != ''")
+    suspend fun getTitled(): List<PlaceMarker>
 }
 
 @Dao
